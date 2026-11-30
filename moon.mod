@@ -1,6 +1,6 @@
 name = "moonbit-community/moondiff"
 
-version = "0.1.4"
+version = "0.1.5"
 
 import {
   "moonbit-community/prettyprinter@0.4.12",
