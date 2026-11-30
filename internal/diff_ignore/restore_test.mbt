@@ -105,10 +105,12 @@ fn check_restored_rows(
               if new is Some(line) {
                 new_seen.push((line.index, line.text()))
               }
-              if block is IgnoredBlock(_) {
-                for line in [old, new] {
-                  if line is Some(line) {
+              for line in [old, new] {
+                if line is Some(line) {
+                  if block is IgnoredBlock(_) {
                     assert_true(line.segments.all(s => s.kind is Ignored))
+                  } else {
+                    assert_true(line.segments.all(s => s.kind is Changed))
                   }
                 }
               }
@@ -217,17 +219,15 @@ test "restore consumes shared comments only once across consecutive insertions" 
 }
 
 ///|
-test "restore pairs only the exact prefix and does not search past different comments" {
+test "restore pairs rewritten comments between exact matches" {
   check_attribute_restore(
     ["/// shared", "/// old", "/// later", "fn f() {}"],
     ["/// shared", "/// new", "/// later", "#intrinsic(\"view\")", "fn f() {}"],
     [
       (Some(0), Some(0)),
-      (None, Some(1)),
-      (None, Some(2)),
+      (Some(1), Some(1)),
+      (Some(2), Some(2)),
       (None, Some(3)),
-      (Some(1), None),
-      (Some(2), None),
       (Some(3), Some(4)),
     ],
   )
@@ -238,8 +238,8 @@ test "restore keeps comments after attributes and unmatched comments in source o
   for
     (old_lines, new_lines, expected) in [
       (
-        ["/// shared", "fn f() {}"],
-        ["#intrinsic(\"view\")", "/// shared", "fn f() {}"],
+        ["/// old", "fn f() {}"],
+        ["#intrinsic(\"view\")", "/// new", "fn f() {}"],
         [(None, Some(0)), (Some(0), Some(1)), (Some(1), Some(2))],
       ),
       (
@@ -255,11 +255,81 @@ test "restore keeps comments after attributes and unmatched comments in source o
       (
         ["/// same", "fn f() {}"],
         ["/// same ", "#intrinsic(\"view\")", "fn f() {}"],
-        [(None, Some(0)), (None, Some(1)), (Some(0), None), (Some(1), Some(2))],
+        [(Some(0), Some(0)), (None, Some(1)), (Some(1), Some(2))],
       ),
     ] {
     check_attribute_restore(old_lines, new_lines, expected)
   }
+}
+
+///|
+test "restore pairs comments between consecutive attributes" {
+  check_attribute_restore(
+    ["/// old", "fn f() {}"],
+    ["#deprecated", "/// new", "#intrinsic(\"view\")", "fn f() {}"],
+    [(None, Some(0)), (Some(0), Some(1)), (None, Some(2)), (Some(1), Some(3))],
+  )
+}
+
+///|
+test "restore matches repeated middle lines around one-sided code" {
+  check_attribute_restore(
+    [
+      "/// start", "/// old", "/// repeated", "/// repeated", "/// old tail", "/// end",
+      "fn f() {}",
+    ],
+    [
+      "/// start", "/// new", "/// repeated", "#deprecated", "/// repeated", "/// new tail",
+      "/// end", "fn f() {}",
+    ],
+    [
+      (Some(0), Some(0)),
+      (Some(1), Some(1)),
+      (Some(2), Some(2)),
+      (None, Some(3)),
+      (Some(3), Some(4)),
+      (Some(4), Some(5)),
+      (Some(5), Some(6)),
+      (Some(6), Some(7)),
+    ],
+  )
+}
+
+///|
+test "restore leaves rewrites unpaired when they span several ranges" {
+  check_attribute_restore(
+    ["/// old", "/// end", "fn f() {}"],
+    [
+      "/// first", "#deprecated", "/// second", "#intrinsic(\"view\")", "/// end",
+      "fn f() {}",
+    ],
+    [
+      (None, Some(0)),
+      (None, Some(1)),
+      (None, Some(2)),
+      (None, Some(3)),
+      (Some(0), None),
+      (Some(1), Some(4)),
+      (Some(2), Some(5)),
+    ],
+  )
+}
+
+///|
+test "restore requires exact matches for blank lines and separators" {
+  check_attribute_restore(
+    ["/// old", "///|", "", "fn f() {}"],
+    ["  ", " ///|", "/// new", "#deprecated", "fn f() {}"],
+    [
+      (None, Some(0)),
+      (None, Some(1)),
+      (Some(0), Some(2)),
+      (None, Some(3)),
+      (Some(1), None),
+      (Some(2), None),
+      (Some(3), Some(4)),
+    ],
+  )
 }
 
 ///|
@@ -321,7 +391,7 @@ test "restore respects hunk boundaries without consuming intervening visible cod
 }
 
 ///|
-test "restore flushes buffered rows before pairing a shared ignored prefix" {
+test "restore retains code pairs on either side of aligned comments" {
   check_restored_rows(
     ["fn f() {", "// shared", "}"],
     ["fn f() {", "// shared", "  added()", "}"],

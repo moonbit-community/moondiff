@@ -167,3 +167,118 @@ test "attribute comment alignment survives whole file parse fallback" {
     }
   }
 }
+
+///|
+test "rewritten Malformed docs stay above its visibility attribute in Token, Tree and fallbacks" {
+  // moonbitlang/core#5013, encoding/hex/decode.mbt:15–24.
+  let prefix = [
+    "///|", "/// Error type for malformed hexadecimal input.", "///",
+  ]
+  let old_docs = [
+    "/// `Malformed(input)` reports that `input` has odd length or contains a", "/// character that is not a hexadecimal digit.",
+  ]
+  let new_docs = [
+    "/// Raised when the input has odd length or contains a character that is not",
+    "/// a hexadecimal digit.",
+  ]
+  let visibility = "#visibility(change_to=\"abstract\")"
+  let declaration = [
+    "#derive(@debug.Debug)", "pub suberror Malformed {", "  Malformed(StringView)",
+    "}",
+  ]
+  for
+    (mode, graph_limit, parse_fallback) in [
+      (@mbtdiff.Lexical, 30000U, false),
+      (@mbtdiff.Ast, 30000U, false),
+      (@mbtdiff.Ast, 0U, false),
+      (@mbtdiff.Ast, 30000U, true),
+      (@mbtdiff.Lexical, 30000U, true),
+    ] {
+    let trailer = if parse_fallback { ["fn broken("] } else { [] }
+    let old_source = [..prefix, ..old_docs, ..declaration, ..trailer]
+    let new_source = [
+      ..prefix, ..new_docs, visibility, ..declaration, ..trailer,
+    ]
+    let result = @mbtdiff.diff(
+      old_source.join("\n"),
+      new_source.join("\n"),
+      options=DiffOptions(
+        mode~,
+        graph_limit~,
+        ignore_comments=true,
+        context_lines=100,
+      ),
+    )
+    assert_true(result.status() is Changed)
+    let fragment = match result.document() {
+      Whole(diff) => {
+        assert_true(parse_fallback)
+        assert_true(diff.fallbacks is [ParseError(..)])
+        diff
+      }
+      TopLevel({ sections: [Matched(diff~, ..)], .. }) => {
+        assert_false(parse_fallback)
+        if graph_limit == 0 {
+          assert_true(diff.fallbacks is [GraphLimitExceeded(limit=0)])
+        } else {
+          assert_true(diff.fallbacks.is_empty())
+        }
+        diff
+      }
+      _ =>
+        fail("expected one matched declaration or a whole-file parse fallback")
+    }
+    let old_seen : Array[(Int32, String)] = []
+    let new_seen : Array[(Int32, String)] = []
+    let rewrites : Array[(Int32, Int32)] = []
+    let changes : Array[(Int32, String)] = []
+    for hunk in fragment.document.hunks {
+      for block in hunk.blocks {
+        match block {
+          ContextBlock(lines) =>
+            for line in lines {
+              old_seen.push((line.old_index, line.text))
+              new_seen.push((line.new_index, line.text))
+            }
+          ChangeBlock(rows) | IgnoredBlock(rows) =>
+            for row in rows {
+              match row {
+                Paired(old, new) => {
+                  old_seen.push((old.index, old.text()))
+                  new_seen.push((new.index, new.text()))
+                  if old.text() != new.text() {
+                    assert_true(block is IgnoredBlock(_))
+                    assert_true(changes.is_empty())
+                    assert_true(
+                      old.segments.all(segment => segment.kind is Ignored),
+                    )
+                    assert_true(
+                      new.segments.all(segment => segment.kind is Ignored),
+                    )
+                    rewrites.push((old.index, new.index))
+                  } else {
+                    assert_true(
+                      old.segments.all(segment => segment.kind != Changed),
+                    )
+                    assert_true(
+                      new.segments.all(segment => segment.kind != Changed),
+                    )
+                  }
+                }
+                NewOnly(line) => {
+                  assert_true(block is ChangeBlock(_))
+                  new_seen.push((line.index, line.text()))
+                  changes.push((line.index, line.text()))
+                }
+                OldOnly(_) => fail("unexpected old-only row in Malformed diff")
+              }
+            }
+        }
+      }
+    }
+    assert_eq(rewrites, [(3, 3), (4, 4)])
+    assert_eq(changes, [(5, visibility)])
+    assert_eq(old_seen, [ for i, line in old_source => (i, line) ])
+    assert_eq(new_seen, [ for i, line in new_source => (i, line) ])
+  }
+}

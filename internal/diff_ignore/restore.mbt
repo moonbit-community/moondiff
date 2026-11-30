@@ -130,32 +130,6 @@ fn view_hunk_start(view : SourceView, index : Int32) -> Int32 {
 }
 
 ///|
-// Pair only an exact ignored prefix before a one-sided edit. The editing
-// side stops at its pending gap's end; the opposite side stops at the hunk
-// boundary or its next visible line. Each matched line is consumed once.
-fn shared_ignored_prefix_length(
-  old : SourceView,
-  new : SourceView,
-  old_start : Int32,
-  old_end : Int32,
-  new_start : Int32,
-  new_end : Int32,
-) -> Int32 {
-  for offset = 0
-      old_start + offset < old_end &&
-     new_start + offset < new_end &&
-     old.visible_indices[old_start + offset] < 0 &&
-     new.visible_indices[new_start + offset] < 0 &&
-     old.source_lines[old_start + offset] ==
-     new.source_lines[new_start + offset]
-      offset = offset + 1 {
-
-  } nobreak {
-    offset
-  }
-}
-
-///|
 fn append_mapped_context_lines(
   blocks : Array[@model.DiffBlock],
   lines : ArrayView[@model.ContextLine],
@@ -231,133 +205,217 @@ fn append_mapped_context_lines(
 }
 
 ///|
-fn append_mapped_rows(
-  blocks : Array[@model.DiffBlock],
-  rows : ArrayView[@model.DiffRow],
-  as_ignored : Bool,
-  old : SourceView,
-  new : SourceView,
-  old_cursor : Int32,
-  new_cursor : Int32,
+priv struct PendingRow {
+  row : @model.DiffRow
+  block_index : Int32
+  ignored : Bool
+}
+
+///|
+priv struct HunkRestore {
+  old : SourceView
+  new : SourceView
+  blocks : Array[@model.DiffBlock]
+  rows : Array[@model.DiffRow]
+  pending : Array[PendingRow]
+  mut old_cursor : Int32
+  mut new_cursor : Int32
+  mut block_index : Int32
+  mut rows_ignored : Bool
+  mut cells_left : Int32
+}
+
+///|
+fn HunkRestore::flush_rows(self : HunkRestore) -> Unit {
+  if !self.rows.is_empty() {
+    let rows = self.rows.copy()
+    self.blocks.push(
+      if self.rows_ignored {
+        IgnoredBlock(rows[:])
+      } else {
+        ChangeBlock(rows[:])
+      },
+    )
+    self.rows.clear()
+  }
+}
+
+///|
+fn HunkRestore::append_row(
+  self : HunkRestore,
+  row : @model.DiffRow,
+  block_index : Int32,
+  ignored : Bool,
+) -> Unit {
+  if block_index != self.block_index || ignored != self.rows_ignored {
+    self.flush_rows()
+    self.block_index = block_index
+    self.rows_ignored = ignored
+  }
+  self.rows.push(row)
+}
+
+///|
+fn append_ignored_range(
+  lines : Array[IgnoredLine],
+  view : SourceView,
+  start : Int32,
+  end_ : Int32,
+  first_slot : Int32,
+  last_slot : Int32,
+) -> Unit {
+  for index in start..<end_ {
+    lines.push({ index, text: view.source_lines[index], first_slot, last_slot, })
+  }
+}
+
+///|
+fn HunkRestore::append_interval(
+  self : HunkRestore,
   old_end : Int32,
   new_end : Int32,
-) -> (Int32, Int32) {
-  let changed : Array[@model.DiffRow] = []
-  let ignored : Array[@model.DiffRow] = []
-  let mut old_cursor = old_cursor
-  let mut new_cursor = new_cursor
-  fn flush_changed(
-    blocks : Array[@model.DiffBlock],
-    changed : Array[@model.DiffRow],
-  ) -> Unit {
-    if !changed.is_empty() {
-      blocks.push(ChangeBlock(changed.copy()[:]))
-      changed.clear()
-    }
-  }
-  fn flush_ignored(
-    blocks : Array[@model.DiffBlock],
-    ignored : Array[@model.DiffRow],
-  ) -> Unit {
-    if !ignored.is_empty() {
-      blocks.push(IgnoredBlock(ignored.copy()[:]))
-      ignored.clear()
-    }
-  }
-  for row in rows {
-    let shared = match row {
-      OldOnly(line) =>
-        shared_ignored_prefix_length(
-          old,
-          new,
-          old_cursor,
-          old.source_indices[line.index],
-          new_cursor,
-          new_end,
-        )
-      NewOnly(line) =>
-        shared_ignored_prefix_length(
-          old,
-          new,
-          old_cursor,
-          old_end,
-          new_cursor,
-          new.source_indices[line.index],
-        )
-      Paired(_, _) => 0
-    }
-    if shared > 0 {
-      flush_changed(blocks, changed)
-      flush_ignored(blocks, ignored)
+) -> Unit {
+  if self.pending.is_empty() {
+    if self.old_cursor < old_end || self.new_cursor < new_end {
+      self.flush_rows()
       append_ignored_source_gap(
-        blocks,
-        old,
-        new,
-        old_cursor,
-        old_cursor + shared,
-        new_cursor,
-        new_cursor + shared,
-      )
-      old_cursor += shared
-      new_cursor += shared
-    }
-    let (old_target, new_target) = match row {
-      Paired(old_line, new_line) =>
-        (old.source_indices[old_line.index], new.source_indices[new_line.index])
-      OldOnly(old_line) => (old.source_indices[old_line.index], new_cursor)
-      NewOnly(new_line) => (old_cursor, new.source_indices[new_line.index])
-    }
-    if old_cursor < old_target || new_cursor < new_target {
-      flush_changed(blocks, changed)
-      flush_ignored(blocks, ignored)
-      append_ignored_source_gap(
-        blocks, old, new, old_cursor, old_target, new_cursor, new_target,
+        self.blocks,
+        self.old,
+        self.new,
+        self.old_cursor,
+        old_end,
+        self.new_cursor,
+        new_end,
       )
     }
-    let row_is_ignored = as_ignored ||
-      (match row {
-        Paired(old_line, new_line) => {
-          let old_line_view = old.line_views[old_target]
-          let new_line_view = new.line_views[new_target]
-          (old_line_view.has_ignored || new_line_view.has_ignored) &&
-          old_line_view.visible == new_line_view.visible &&
-          old_line.text() == new_line.text()
-        }
-        _ => false
-      })
-    let restored : @model.DiffRow = match row {
-      Paired(old_line, new_line) => {
-        old_cursor = old_target + 1
-        new_cursor = new_target + 1
-        Paired(
-          restore_visible_line(old_line, old.line_views[old_target], old_target),
-          restore_visible_line(new_line, new.line_views[new_target], new_target),
+    return
+  }
+
+  let old_lines : Array[IgnoredLine] = []
+  let new_lines : Array[IgnoredLine] = []
+  let mut old_start = self.old_cursor
+  let mut new_start = self.new_cursor
+  let mut old_first_slot = 0
+  let mut new_first_slot = 0
+  for slot, entry in self.pending {
+    match entry.row {
+      OldOnly(line) => {
+        let index = line.index
+        append_ignored_range(
+          old_lines,
+          self.old,
+          old_start,
+          index,
+          old_first_slot,
+          slot,
         )
+        old_start = index + 1
+        old_first_slot = slot + 1
       }
-      OldOnly(old_line) => {
-        old_cursor = old_target + 1
-        OldOnly(
-          restore_visible_line(old_line, old.line_views[old_target], old_target),
+      NewOnly(line) => {
+        let index = line.index
+        append_ignored_range(
+          new_lines,
+          self.new,
+          new_start,
+          index,
+          new_first_slot,
+          slot,
         )
+        new_start = index + 1
+        new_first_slot = slot + 1
       }
-      NewOnly(new_line) => {
-        new_cursor = new_target + 1
-        NewOnly(
-          restore_visible_line(new_line, new.line_views[new_target], new_target),
-        )
-      }
-    }
-    if row_is_ignored {
-      flush_changed(blocks, changed)
-      ignored.push(restored)
-    } else {
-      flush_ignored(blocks, ignored)
-      changed.push(restored)
+      Paired(_, _) => abort("expected a one-sided code row")
     }
   }
-  flush_changed(blocks, changed)
-  flush_ignored(blocks, ignored)
-  (old_cursor, new_cursor)
+  let last_slot = self.pending.length()
+  append_ignored_range(
+    old_lines,
+    self.old,
+    old_start,
+    old_end,
+    old_first_slot,
+    last_slot,
+  )
+  append_ignored_range(
+    new_lines,
+    self.new,
+    new_start,
+    new_end,
+    new_first_slot,
+    last_slot,
+  )
+  let (ignored, cells_left) = align_ignored_lines(
+    old_lines[:],
+    new_lines[:],
+    last_slot,
+    self.cells_left,
+  )
+  self.cells_left = cells_left
+
+  let mut next_ignored = 0
+  for slot in 0..<=last_slot {
+    if next_ignored < ignored.length() && ignored[next_ignored].0 == slot {
+      self.flush_rows()
+      let rows : Array[@model.DiffRow] = []
+      while next_ignored < ignored.length() && ignored[next_ignored].0 == slot {
+        rows.push(ignored[next_ignored].1)
+        next_ignored += 1
+      }
+      self.blocks.push(IgnoredBlock(rows[:]))
+    }
+    if slot == last_slot {
+      break
+    }
+    let entry = self.pending[slot]
+    self.append_row(entry.row, entry.block_index, entry.ignored)
+  }
+  self.pending.clear()
+}
+
+///|
+fn HunkRestore::append_code_row(
+  self : HunkRestore,
+  row : @model.DiffRow,
+  block_index : Int32,
+  as_ignored : Bool,
+) -> Unit {
+  guard row is Paired(old, new) else {
+    let row : @model.DiffRow = match row {
+      OldOnly(line) => {
+        let index = self.old.source_indices[line.index]
+        OldOnly(restore_visible_line(line, self.old.line_views[index], index))
+      }
+      NewOnly(line) => {
+        let index = self.new.source_indices[line.index]
+        NewOnly(restore_visible_line(line, self.new.line_views[index], index))
+      }
+      Paired(_, _) => abort("expected a one-sided code row")
+    }
+    self.pending.push({ row, block_index, ignored: as_ignored, })
+    return
+  }
+  let old_index = self.old.source_indices[old.index]
+  let new_index = self.new.source_indices[new.index]
+  self.append_interval(old_index, new_index)
+  let old_view = self.old.line_views[old_index]
+  let new_view = self.new.line_views[new_index]
+  let ignored = as_ignored ||
+    (
+      (old_view.has_ignored || new_view.has_ignored) &&
+      old_view.visible == new_view.visible &&
+      old.text() == new.text()
+    )
+  self.append_row(
+    Paired(
+      restore_visible_line(old, old_view, old_index),
+      restore_visible_line(new, new_view, new_index),
+    ),
+    block_index,
+    ignored,
+  )
+  self.old_cursor = old_index + 1
+  self.new_cursor = new_index + 1
 }
 
 ///|
@@ -375,36 +433,51 @@ pub fn restore_document(
     let new_start = view_hunk_start(new, hunk.new_start)
     let old_end = view_source_cursor(old, hunk.old_start + hunk.old_len)
     let new_end = view_source_cursor(new, hunk.new_start + hunk.new_len)
-    let blocks : Array[@model.DiffBlock] = []
-    let mut old_cursor = old_start
-    let mut new_cursor = new_start
-    for block in hunk.blocks {
-      let cursors = match block {
-        ContextBlock(lines) =>
-          append_mapped_context_lines(
-            blocks, lines, old, new, old_cursor, new_cursor,
-          )
-        ChangeBlock(rows) =>
-          append_mapped_rows(
-            blocks, rows, false, old, new, old_cursor, new_cursor, old_end, new_end,
-          )
-        IgnoredBlock(rows) =>
-          append_mapped_rows(
-            blocks, rows, true, old, new, old_cursor, new_cursor, old_end, new_end,
-          )
-      }
-      old_cursor = cursors.0
-      new_cursor = cursors.1
+    let restore : HunkRestore = {
+      old,
+      new,
+      blocks: [],
+      rows: [],
+      pending: [],
+      old_cursor: old_start,
+      new_cursor: new_start,
+      block_index: -1,
+      rows_ignored: false,
+      cells_left: IGNORED_ALIGNMENT_CELL_LIMIT,
     }
-    append_ignored_source_gap(
-      blocks, old, new, old_cursor, old_end, new_cursor, new_end,
-    )
+    for block_index, block in hunk.blocks {
+      match block {
+        ContextBlock(lines) =>
+          if lines.get(0) is Some(first) {
+            let old_target = old.source_indices[first.old_index]
+            let new_target = new.source_indices[first.new_index]
+            restore.append_interval(old_target, new_target)
+            restore.flush_rows()
+            let (old_cursor, new_cursor) = append_mapped_context_lines(
+              restore.blocks,
+              lines,
+              old,
+              new,
+              old_target,
+              new_target,
+            )
+            restore.old_cursor = old_cursor
+            restore.new_cursor = new_cursor
+          }
+        ChangeBlock(rows) | IgnoredBlock(rows) =>
+          for row in rows {
+            restore.append_code_row(row, block_index, block is IgnoredBlock(_))
+          }
+      }
+    }
+    restore.append_interval(old_end, new_end)
+    restore.flush_rows()
     hunks.push({
       old_start,
       old_len: old_end - old_start,
       new_start,
       new_len: new_end - new_start,
-      blocks: blocks[:],
+      blocks: restore.blocks[:],
     })
   }
   { hunks: hunks[:], }
