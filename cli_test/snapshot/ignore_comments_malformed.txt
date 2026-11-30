@@ -1,0 +1,17 @@
+[section #1 matched] old lines 1-9; new lines 1-10 · pub suberror Malformed {
+[34m--- cli_test/source/ignore_comments_malformed.old.mbt: lines 1-9[39m
+[34m+++ cli_test/source/ignore_comments_malformed.new.mbt: lines 1-10[39m
+@@ -1,9 +1,10 @@ pub suberror Malformed {
+ [90m1[39m  [90m1[39m ///|
+ [90m2[39m  [90m2[39m /// Error type for malformed hexadecimal input.
+ [90m3[39m  [90m3[39m ///
+ [90m4[39m [90m..[39m /// `Malformed(input)` reports that `input` has odd length or contains a
+[90m..[39m  [90m4[39m /// Raised when the input has odd length or contains a character that is not
+ [90m5[39m [90m..[39m /// character that is not a hexadecimal digit.
+[90m..[39m  [90m5[39m /// a hexadecimal digit.
+[90m..[39m  [32m6[39m [32m[1m#visibility(change_to="abstract")[22m[39m
+ [90m6[39m  [90m7[39m #derive(@debug.Debug)
+ [90m7[39m  [90m8[39m pub suberror Malformed {
+ [90m8[39m  [90m9[39m   Malformed(StringView)
+ [90m9[39m [90m10[39m }
+
