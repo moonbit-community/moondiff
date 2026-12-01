@@ -2,163 +2,132 @@
 
 [中文版](./INTERNAL_CN.md)
 
-Top-level alignment decides which declarations in an old source file correspond to declarations in a new source file. It runs before the detailed diff inside declarations, so its decisions determine whether a change is presented as an edit to an existing declaration, a deletion, an insertion, or a movement.
+Top-level alignment decides which declarations in an old MoonBit source file correspond to which declarations in a new source file. Because it runs before fine-grained diffing inside declarations, its choices determine whether a change appears as an **edit** to an existing declaration, a **deletion**, an **insertion**, or a **move/reordering**.
 
-The strategy is intentionally conservative. A wrong pairing can make an unrelated rewrite look like a small edit, which is more misleading than showing a deletion and an insertion. The matcher therefore prefers missing a plausible correspondence over accepting an ambiguous one.
+> **Core design philosophy:** Prefer predictable false negatives over misleading false positives. Pairing two unrelated declarations makes a rewrite look like a small edit, which is far more confusing than showing a clean deletion and insertion. Every accepted pair must have a clear identity story; uncertain cases remain visibly uncertain.
+
+---
 
 ## Mental Model
 
-The source file is viewed as an ordered sequence of declaration units. A unit contains one top-level declaration together with leading parser-visible material that belongs to it, such as documentation and separators. Standalone parser-visible material at the end of a file remains an independent unit so that it is not lost. Each unit records its exact zero-based, half-open line range from its first visible CST node through its last; later stages never reconstruct ranges from sliced text or neighboring units. Blank-only lines enclosed by those two nodes remain part of the unit, but file-leading, inter-unit, and file-trailing blank-only gaps are not assigned to any unit.
+A source file is modeled as an ordered sequence of **declaration units**:
 
-Alignment has two responsibilities:
+- Each unit wraps one top-level declaration plus its parser-visible leading material (such as doc comments and separators).
+- Standalone parser-visible material at the end of a file stays as its own unit so nothing is silently dropped.
+- Every unit records an exact zero-based, half-open line range from its first visible CST node through its last visible CST node. Later stages never recompute ranges from sliced text or neighboring units.
+- Blank-only lines **inside** a unit's span stay in that unit. Blank-only gaps before the first unit, between units, or after the last unit are not assigned to any unit.
 
-1. Establish declaration identity across the two versions.
-2. Choose whether the detailed diff should compare declarations independently or compare the files as a whole.
+Top-level alignment has **two jobs** (and intentionally leaves intra-declaration changes to the structural or lexical diff):
 
-It does not decide the fine-grained changes inside a declaration. That work belongs to the later structural or textual diff.
+1. Establish declaration identity between old and new versions.
+2. Decide whether the detailed diff should run **per declaration** (`PerUnit`) or across the **whole root list / file** (`RootList` / `Whole`).
+
+---
 
 ## Guiding Principles
 
-### Identity Before Similarity
+1. **Identity before similarity** — Direct identity evidence always beats structural or visual resemblance (explicit identity marker > semantic role > unique exact structure > fuzzy similarity). A similar-looking new declaration cannot steal the counterpart of a declaration whose identity is already known.
+2. **Stronger matches become anchors** — Once a strong stage establishes a pair, that pair is locked as an anchor. Anchors partition the file into regions; later heuristic matching only compares candidates within the same anchor region, preventing a move across a known declaration from being misread as an in-place rename.
+3. **Ambiguity means no match** — Heuristic matching requires a strict mutual best match (old prefers new *and* new prefers old). Ties are never broken by source order; equally plausible candidates remain deleted and inserted.
+4. **Determinism over global optimization** — Matching runs in a fixed evidence hierarchy where each stage consumes only remaining unmatched units. Adding an unrelated declaration will not reshuffle already established pairs.
+5. **Graceful degradation** — Alignment improves presentation, but is never required to produce output. Parse failures, exhausted budgets, or zero trustworthy pairs fall back cleanly to a `Whole` comparison while keeping the selected scope complete.
 
-Evidence that directly expresses identity is considered before visual or structural resemblance. A stable identity marker is stronger than a declaration name; a declaration's semantic role is stronger than a merely similar body.
+---
 
-This ordering prevents a highly similar new declaration from stealing the counterpart of a declaration whose identity is already known.
+## Staged Evidence Hierarchy
 
-### Stronger Decisions Become Anchors
+The matcher consumes unmatched declarations from strongest evidence to weakest:
 
-Once a correspondence is established with strong evidence, it becomes an anchor. Later heuristic matching may use anchors to understand local context, but it cannot overturn them.
+| Stage | Evidence | How ties / edge cases work |
+| --- | --- | --- |
+| **1. Explicit identity** | Stable identity metadata (such as `///\|UUID(...)`). | Authoritative even across moves and major rewrites. Duplicate IDs pair deterministically in occurrence order. Partial metadata creates anchors for the rest. When `--ignore-comments` is active, comment-based identity metadata is ignored so ignored comments cannot alter declaration identity. |
+| **2. Semantic identity** | Declaration category, name, receiver, trait context, and ownership boundary. | Handles insertions, deletions, and reordering regardless of line numbers. Repeated identical semantic identities pair deterministically by occurrence order rather than body similarity. |
+| **3. Exact structural identity** | Complete structural fingerprint that is identical and **unique** on both sides. | Pairs moved or anonymous declarations without semantic names. Duplicated fingerprints remain unpaired because equivalence alone does not identify which occurrence maps to which. |
+| **4. Constrained fuzzy similarity** | Structural continuity (with name separated from body) + name resemblance. | Restricted to the same declaration category, receiver/ownership kind (e.g., reference vs. value receiver cannot cross-match), and anchor region. Rejects conflicting explicit IDs, ties, non-mutual matches, and anchorless global guessing. |
 
-Anchors divide the file into regions. A heuristic candidate is considered only when it occupies the same region relative to the surrounding anchors on both sides. This protects against confusing a move across a known declaration with a rename in place.
+---
 
-### Ambiguity Means No Match
+## Special Case: Helper Extraction Continuity
 
-A plausible candidate is not enough. Heuristic matching requires one candidate to be clearly preferred in both directions: the old declaration must prefer the new declaration, and the new declaration must prefer the old declaration.
+When an old declaration is refactored into two new declarations—a small **wrapper** keeping the original name plus a newly named **helper** carrying most of the old body—semantic identity favors the wrapper while body continuity favors the helper.
 
-Ties are not broken by source order. If two candidates are equally convincing, the result remains a deletion and insertion.
+Alignment conservatively favors implementation continuity **only when all of the following hold**:
 
-### Determinism Over Global Optimization
-
-The matcher uses a staged evidence hierarchy rather than solving one global optimization problem. Each stage consumes only unmatched declarations, and earlier, stronger stages have priority.
-
-This makes the result stable and explainable. Adding an unrelated declaration should not arbitrarily reshuffle otherwise established pairs.
-
-### Graceful Degradation
-
-Alignment is optional guidance for the detailed diff, not a prerequisite for producing output. If parsing fails, computation becomes too expensive, or no reliable declaration pair can be found, the system falls back to comparing a larger scope.
-
-Within the selected comparison scope, the result must remain complete. A `Whole` comparison includes every source line, while a sectioned plan compares only the declaration-unit ranges described above. In sectioned Lexical mode, each range with a text change is expanded to the complete declaration unit; unchanged declaration sections remain empty.
-
-## Evidence Hierarchy
-
-The general strategy progresses from strongest to weakest evidence.
-
-### Explicit Identity
-
-Some declarations carry stable identity metadata. When that metadata is consistently available, it is authoritative even if declarations move or their contents change substantially.
-
-Repeated identities are handled deterministically by occurrence order. When identity metadata is only partially present, the matches it does establish become anchors and unmatched declarations continue through the remaining stages.
-
-When comments are intentionally ignored, comment-based identity metadata is ignored as well. Otherwise an ignored comment could silently change declaration identity.
-
-### Semantic Identity
-
-Without explicit identity, declarations are compared by semantic role. Relevant information includes declaration category, declared name, receiver, trait context, and similar ownership boundaries.
-
-Semantic identity handles common changes such as insertion, deletion, and reordering without depending on physical line positions. Repeated declarations with the same semantic identity are paired deterministically by occurrence order rather than guessed from body similarity.
-
-### Exact Structural Identity
-
-Still-unmatched units can be paired when their complete structural fingerprints are identical and unique on both sides. This is useful for moved or anonymous content that has no semantic identity.
-
-Uniqueness is essential. If the same structure appears multiple times, the fingerprint proves equivalence but not which occurrence corresponds to which, so no pair is chosen at this stage.
-
-### Constrained Fuzzy Similarity
-
-The final evidence source is fuzzy similarity. It combines two ideas:
-
-- Structural continuity: most of the declaration retains the same syntactic shape.
-- Name continuity: the old and new names resemble one another.
-
-The declaration name is conceptually separated from the rest of the structure so that a rename does not destroy structural similarity, while name resemblance still contributes supporting evidence.
-
-Fuzzy matching is constrained by declaration category and ownership. A method cannot drift to another receiver, a reference-receiver method cannot become a value-receiver match merely because the bodies look alike, and declarations of incompatible kinds are not candidates.
-
-It is also constrained by anchors, rejects conflicting explicit identities, rejects ties, and accepts only mutual best matches. Without any reliable anchor, fuzzy similarity is not used to invent a global correspondence.
-
-## Preserving Continuity Across Helper Extraction
-
-A special ambiguity arises when an old declaration is split into two new declarations:
-
-- The original name remains as a small wrapper.
-- Most of the old implementation moves into a newly named helper.
-
-Name-based semantic identity favors the wrapper, while implementation continuity favors the helper. Pairing only by name makes the large preserved body appear newly inserted; pairing only by body loses the continuity of the public wrapper.
-
-The strategy resolves this conservatively in favor of implementation continuity, but only when the refactoring shape is unusually clear:
-
-- The wrapper directly delegates at its end to one nearby helper.
-- The helper belongs to the same declaration context.
+- The wrapper directly delegates at its tail to one nearby helper.
+- The helper lives in the same declaration context / ownership boundary.
 - The wrapper is small relative to the old implementation.
-- The helper preserves a strong and distinctive portion of the old body.
+- The helper distinctively preserves a strong portion of the old computation structure (discounting incidental changes like comments and the helper's new name).
 - No other old declaration is an equally plausible source for that helper.
 
-Body continuity is judged by how much of the old computation structure survives in the helper, while discounting incidental changes such as comments and the helper's new name.
+When accepted, the old declaration pairs with the helper, and the wrapper is shown as inserted (and excluded from later rematching). If any condition is weak—non-local helper, conditional delegation, ownership mismatch, substantial body left in the wrapper, or competing candidates—the normal semantic pairing stands. This targets one clear refactoring shape, not arbitrary many-to-many splits or merges.
 
-When the evidence is accepted, the old declaration is aligned with the body-bearing helper, while the wrapper is presented as inserted. The wrapper is then excluded from later rematching. This is a narrow policy for one recognizable refactoring pattern, not a general model for arbitrary splits and merges.
+---
 
-If any part of the evidence is weak—nonlocal helper, conditional delegation, ownership mismatch, substantial body retained in the wrapper, competing helpers, or competing old declarations—the ordinary semantic pairing remains in place.
+## From Alignment Plan to Diff Output
 
-## From Correspondences to a Diff Plan
+```text
+Parse & collect units
+  ├── Parse error / top-level budget exceeded      ──► Whole fragment (lexical fallback)
+  ├── UUID matching enabled & all units have UUIDs ──► PerUnit → TopLevelDiff (separate deletes/inserts even with 0 matches)
+  ├── Otherwise, zero trustworthy correspondences  ──► RootList → Whole fragment
+  └── Otherwise, ≥ 1 trustworthy correspondence    ──► PerUnit → TopLevelDiff (independent sections)
+```
 
-When at least one trustworthy correspondence exists, declarations are compared independently:
+### Sectioned (`PerUnit`) output
 
-- Paired declarations are diffed against each other.
-- Unpaired old declarations are deletions.
-- Unpaired new declarations are insertions.
+- Paired declarations are diffed against each other; unpaired old units become `Deleted`; unpaired new units become `Inserted`.
+- The result stores a stable section table alongside independent `old_order` and `new_order` sequences.
+- Each section's `HunkDocument` uses **local, zero-based coordinates**; original file line coordinates live solely in the section's `LineRange`.
+- **In sectioned Lexical mode:** Every section with a text change emits a single local hunk spanning its complete old and new declaration ranges (ignoring `context_lines`); unchanged sections stay empty. No synthetic sections are created for unassigned blank-only gaps, so changes confined to those gaps produce no hunks and `DiffStatus::NoStructuralChanges`.
 
-This isolates edits inside moved declarations from the movement itself and preserves original source locations for reporting. The result keeps a stable section identity table plus independent old-side and new-side orderings. Each section's detailed hunk document uses local, zero-based coordinates; the section ranges are the only source of original-file coordinates. Lexical mode compares these section slices independently. A changed section produces one local hunk spanning the complete old and new declaration ranges regardless of the requested context radius, while an unchanged section keeps an empty document. Lexical mode does not synthesize sections for unassigned blank-only gaps. A change confined to such gaps therefore produces no hunks and `DiffStatus::NoStructuralChanges`.
+### Pure reordering
 
-If no trustworthy correspondence exists, the matcher avoids arbitrary pairings and compares the complete declaration lists or files as one `Whole` fragment. Parse failures and top-level planning failures use the same representation.
+Reliably matched declarations stay in the result even when their local hunk documents are empty. When `old_order` and `new_order` cross, `reordered` is set and status becomes `DiffStatus::Reordered`—without falling back to a whole-file text diff or turning moves into delete+insert pairs.
 
-Pure reordering deserves special treatment. All reliably matched declarations remain in the result even when their local hunk documents are empty. Crossing old-side and new-side identity orders sets `reordered` and produces `DiffStatus::Reordered`; it does not trigger a whole-file textual fallback or turn the move into deletion plus insertion. Consumers can show a compact movement summary while choosing the side order appropriate to their view.
+---
 
-## Resource Bounds
+## Resource Bounds & Scoped Budgets
 
-Some heuristic work can grow quickly with the number and size of unmatched declarations. Similarity calculations therefore participate in independently budgeted calculation scopes, all using the same configured per-scope ceiling.
+Similarity work can grow quickly on large unmatched regions, so each phase runs inside an independently budgeted scope using the same configured per-scope ceiling (`ScopeBudget`):
 
-Top-level planning runs in its own scope. If that scope is exhausted before reliable planning completes, the result expands to one `Whole` fragment instead of returning a partial or unstable pairing. Once a reliable plan exists, a `RootList` comparison receives a fresh scope for the complete declaration list, while a `PerUnit` plan gives every section its own fresh scope. These scopes do not charge one aggregate file-level budget.
+| Scope | What it covers | Behavior when exhausted |
+| --- | --- | --- |
+| **Top-level planning** | Alignment heuristics across declaration units. | Aborts partial planning and falls back to one `Whole` lexical fragment. |
+| **`RootList` comparison** | Whole root-list AST diff when no `PerUnit` anchors exist. | Falls back to one `Whole` lexical fragment. |
+| **`PerUnit` section** | Each declaration section gets its own fresh scope (not charged to a shared file total). | Only that section degrades to lexical diff and records a `FallbackReason` on its fragment; all other sections remain structural. |
 
-Exhausting a section scope degrades only that section to lexical diff and records the fallback on that section's fragment; other sections remain structural. These Whole and AST-fallback lexical documents retain the caller's compact context radius rather than adopting the complete-section Lexical presentation.
+> **Context radius note:** `Whole` lexical diffs and AST-fallback lexical fragments use the caller's compact `context_lines` radius, unlike sectioned Lexical mode's full-declaration hunks.
+
+---
 
 ## Expected Behavior in Common Scenarios
 
-| Scenario | Conceptual result |
+| Scenario | Conceptual Result |
 | --- | --- |
-| A declaration is inserted before unchanged declarations | Existing declarations retain their identities; the new declaration is inserted. |
-| Declarations are reordered | Strong identities follow the declarations rather than their line positions. |
-| A declaration is renamed beside stable neighbors | It may be paired by constrained fuzzy similarity within the same anchor region. |
-| A similar declaration moves across a stable anchor | It remains a deletion and insertion rather than being guessed as a rename. |
-| Several candidates are equally similar | No heuristic pair is formed. |
-| Identical anonymous content appears once on each side | It can be paired by exact structural identity. |
-| Identical anonymous content is duplicated | It remains ambiguous at the structural-fingerprint stage. |
-| A large body is extracted into a nearby helper | The helper may preserve the old implementation's continuity; the wrapper appears inserted. |
-| Text changes occur far apart inside one reliably aligned declaration in Lexical mode | One local hunk contains the complete declaration, including stable lines between and around the changes. |
-| Blank-only lines change before, between, or after reliably aligned declarations | A sectioned lexical diff produces no hunks and reports `NoStructuralChanges`; a `Whole` lexical comparison still observes them. |
-| Parsing or top-level alignment exceeds its limits | The diff falls back to one `Whole` fragment. |
-| One declaration exceeds a local diff limit | Only that section falls back to lexical diff; other sections remain independent. |
+| New declaration inserted before unchanged ones | Existing declarations keep their identities; new one is inserted. |
+| Top-level declarations reordered | Strong identities follow declarations regardless of line position; pure moves yield `Reordered`. |
+| Declaration renamed beside stable neighbors | May pair via constrained fuzzy similarity within the same anchor region. |
+| Similar declaration moves across a stable anchor | Stays deleted + inserted instead of guessing a rename. |
+| Multiple candidates are equally similar | No heuristic pair is created. |
+| Identical anonymous content appears once per side | Paired via exact structural identity. |
+| Identical anonymous content is duplicated | Left unpaired at the structural-fingerprint stage. |
+| Large body extracted into a nearby helper | Helper continues the old declaration; small wrapper appears inserted. |
+| Distant text edits inside one aligned declaration (Lexical mode) | One local hunk covers the entire declaration, including stable interior lines. |
+| Blank-only lines edited before, between, or after aligned declarations | Sectioned Lexical mode emits no hunks (`NoStructuralChanges`); `Whole` lexical mode still reports them. |
+| Parsing or top-level alignment hits a limit | Falls back to a single `Whole` fragment. |
+| One declaration hits a local diff limit | Only that section falls back to lexical diff; other sections stay AST-diffed. |
+
+---
 
 ## Deliberate Limitations
 
-The strategy intentionally does not:
+The matcher intentionally does **not**:
 
-- Treat similarity as proof of identity.
+- Treat similarity alone as proof of identity.
 - Match heuristically across established anchor boundaries.
-- Use source order to hide similarity ties.
+- Use source order to break similarity ties.
 - Guess correspondences among duplicated exact structures.
 - Reconsider strong matches after weaker evidence appears.
-- Model arbitrary many-to-many declaration splits and merges.
-- Create synthetic sections for whitespace-only gaps outside visible unit ranges.
-- Sacrifice complete output when precise alignment is unavailable.
-
-These limitations favor predictable false negatives over misleading false positives. The central invariant is simple: every accepted pair should have a clear identity story, and every uncertain case should remain visibly uncertain.
+- Model arbitrary many-to-many declaration splits or merges.
+- Synthesize sections for whitespace-only gaps outside visible unit ranges.
+- Sacrifice output completeness when precise alignment is unavailable.

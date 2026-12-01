@@ -1,25 +1,28 @@
 ///|
-/// Calculate a MoonBit source diff without rendering it. AST mode is the
-/// default. A fallback is attached directly to the whole or top-level fragment
-/// that degraded. In AST mode, text-only changes with no AST change return
-/// `NoStructuralChanges`; pure declaration reordering returns `Reordered` and
-/// preserves both source orders. In a sectioned Lexical result, each changed
-/// declaration-owned range is emitted in full and is not cropped by
-/// `DiffOptions.context_lines`; unchanged declaration sections remain empty.
-/// A change confined to whitespace-only lines outside those ranges returns
-/// `NoStructuralChanges`. A `Whole` lexical result compares every source line
-/// with the requested context radius.
+/// Compute a renderer-neutral MoonBit source diff (defaults to `DiffMode::Ast`).
 ///
-/// `old_name` and `new_name` are paths used for test-file filtering and parser
-/// diagnostics. With `ignore_tests`, either path ending in `_test.mbt` or
-/// `_wbtest.mbt` ignores the entire pair before parsing, including additions,
-/// deletions, and renames. Matching is case-sensitive. Identical sources still
-/// return `Identical`; otherwise an ignored pair returns `IgnoredOnly` with an
-/// empty `Whole` document, no fallbacks, and `ignore_reason() == Some(TestFile)`.
-/// Omitted names default to "old" and "new", so only the existing top-level
-/// test-block filtering applies. Content-only filtering reports
-/// `Some(FilteredContent)`; all statuses other than `IgnoredOnly` have no
-/// ignore reason.
+/// Mode and status behavior:
+/// - **AST mode:** Text-only edits with no structural change return
+///   `NoStructuralChanges`; pure top-level declaration reordering returns
+///   `Reordered` while preserving both source orders. Any fallback is attached
+///   directly to the degraded `Whole` or per-declaration `DiffFragment`.
+/// - **Sectioned Lexical mode:** Each changed declaration-owned range is emitted
+///   in full (not cropped by `DiffOptions.context_lines`), while unchanged
+///   declaration sections stay empty. Edits confined to whitespace-only lines
+///   outside declaration ranges return `NoStructuralChanges`.
+/// - **Whole Lexical mode:** Compares every source line using `context_lines`.
+///
+/// Path handling and test filtering:
+/// - `old_name` and `new_name` (defaulting to `"old"` and `"new"`) are used for
+///   test-file detection and parser diagnostics.
+/// - With `ignore_tests=true`, if either path ends in `_test.mbt` or
+///   `_wbtest.mbt` (case-sensitive), the pair is skipped before parsing
+///   (including additions, deletions, and renames): identical sources still
+///   return `Identical`, while differing sources return `IgnoredOnly` with an
+///   empty `Whole` document, no fallbacks, and `ignore_reason() == Some(TestFile)`.
+/// - When only in-file filters (top-level test blocks, comments, or blank lines)
+///   exclude all changes, `ignore_reason()` returns `Some(FilteredContent)`;
+///   all other statuses return `None`.
 ///
 /// ```mbt check
 /// test {

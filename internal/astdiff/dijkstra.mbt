@@ -63,28 +63,25 @@ fn shortest_vertex_path(
 }
 
 ///|UUID(2a51db63-c593-4a88-a1d8-efbcb82369c8)
-/// Return the shortest route from the `start` to the end vertex.
-///
-/// The vec returned does not return the very last vertex. This is
-/// necessary because a route of N vertices only has N-1 edges.
+/// Pair each vertex on `route` (except the final end vertex) with the
+/// lowest-cost outgoing edge leading to the next vertex.
 fn shortest_path_with_edges(route : Array[Vertex]) -> Array[(Edge, Vertex)] {
   let mut prev = route.get(0).unwrap_or_else(() => panic())
-  // let mut cost = 0U
   let res = Array()
   for vertex in route.iter().drop(1) {
     let edge = edge_between(prev, vertex)
     res.push((edge, prev))
-    // cost += edge.cost()
     prev = vertex
   }
   res
 }
 
 ///|UUID(bc2f5db2-b5a0-442c-80b0-f377da42303c)
-/// Return the shortest route from the `start` to the end vertex.
+/// Find the lowest-cost `(Edge, Vertex)` path from `start` to the end vertex,
+/// enforcing both `graph_limit` and `budget`.
 ///
-/// The vec returned does not return the very last vertex. This is
-/// necessary because a route of N vertices only has N-1 edges.
+/// The returned array has `N - 1` entries for a route of `N` vertices (omitting
+/// the terminal end vertex, which has no outgoing edge).
 pub fn shortest_path_with_budget(
   start : Vertex,
   size_hint : Int32,

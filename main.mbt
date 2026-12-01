@@ -1,7 +1,9 @@
 ///|UUID(781bc9a3-8ba9-4dfc-90fc-a08894f78b78)
+/// Default syntax edit-graph vertex cap before falling back to lexical diff.
 let default_graph_limit_text = "3000000"
 
 ///|UUID(64cf617a-ebad-4e41-ada4-c89891bd0d7c)
+/// Parsed command-line options for one `moondiff` invocation.
 priv struct CliOptions {
   old_path : String
   new_path : String
@@ -12,6 +14,7 @@ priv struct CliOptions {
 }
 
 ///|UUID(9d8d9872-ee94-460e-99e1-8590c4ea178f)
+/// Parse `--graph-limit` as a non-negative 32-bit signed integer (`0`–`2147483647`).
 fn parse_graph_limit(text : String) -> UInt32 raise {
   let limit = @string.parse_int(text)
   if limit < 0 {

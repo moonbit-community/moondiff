@@ -2,240 +2,162 @@
 
 [English](README.md) | 简体中文
 
-`moonbit-community/moondiff-review-web-protocol` 是独立的 workspace 模块，
-前后端统一通过 `@protocol` 引用。它支持 JS、Wasm、Wasm GC 和 Native，
-仅包含数据类型、JSON 编解码和纯校验辅助方法。
+`moonbit-community/moondiff-review-web-protocol` 是独立的 workspace 模块，由前端和后端统一通过 `@protocol` 引用。支持 **JS、Wasm、Wasm GC 和 Native**，仅包含纯数据类型、JSON 编解码和无副作用校验辅助函数。
+
+---
 
 ## 传输格式
 
-所有 API 响应均使用 `Response[T]`：
+### 统一响应封装与枚举编码
+
+所有 JSON API 响应均采用 `Response[T]`（`/healthz` 返回纯文本 `ok`，页面与静态资源直接返回对应内容）：
 
 ```json
 {"$tag":"Success","value":...}
 {"$tag":"Failure","error":{"status":403,"code":"permission_denied","message":"No access"}}
 ```
 
-所有枚举均显式派生 `FromJson(style="legacy")` 和 `ToJson(style="legacy")`。
-位置参数使用 `"0"` 字段，命名枚举参数保留其标签。可选记录字段在没有值时省略。
-评论 ID 使用正 `Int64` 值，并编码为十进制字符串，以保留超出 JavaScript 安全整数范围的值。
+- 所有枚举显式派生 `FromJson(style="legacy")` 与 `ToJson(style="legacy")`：位置载荷使用 `"0"` 字段，命名参数保留标签，可选记录字段在 `None` 时省略。
+- 评论 ID 为正 `Int64`，编码为**十进制字符串**，保证超过 JavaScript 安全整数范围时依然无损。
+- `ApiSource` 包含 `{base64, size, content_type}`；`ApiSource::decode` 会同时校验 Base64 合法性与解码后的精确字节数。
 
-RPC 请求使用 `{"v":2,"request":GitHubRequest}` 格式。例如：
+### RPC 请求与响应
+
+`POST /api/rpc` 使用 `{"v":2,"request":GitHubRequest}` 封装全部 **23** 种操作，成功时返回强类型的 `RpcValue`：
 
 ```json
+// 请求示例
 {"v":2,"request":{"$tag":"CommitGet","0":{"owner":"alice","repo":"repo","sha":"123abcd","page":1}}}
-```
 
-该请求的成功响应包含类型明确的 `RpcValue` 数据：
-
-```json
+// 成功响应示例
 {"$tag":"Success","value":{"$tag":"Commit","0":{"sha":"123abcd","html_url":"https://github.com/alice/repo/commit/123abcd","commit":{"message":"Example"},"parents":[],"stats":{"additions":0,"deletions":0,"total":0},"files":[]}}}
 ```
 
-| 请求 | 除 `owner`、`repo` 外的参数 | 结果变体 / 数据 |
-| --- | --- | --- |
-| `CommitGet` | `sha`、`page` | `Commit(ApiCommit)` |
-| `PullGet` | `number` | `Pull(ApiPull)` |
-| `PullSnapshotGet` | `number` | `PullSnapshot(ApiPullSnapshotResult)` |
-| `ViewerPullsGet` | `kind`、可选 `cursor`；无需 `owner`、`repo` | `ViewerPulls(ApiViewerPulls)` |
-| `PullCommitsGet` | `number`、可选 `cursor` | `PullCommits(ApiPullCommits)` |
-| `PullViewedGet` | `number` | `PullViewed(ApiPullViewed)` |
-| `PullFileViewedSet` | `number`, `path`, `viewed`, `base_sha`, `head_sha` | `FileViewed(ApiFileViewedResult)` |
-| `PullMergeStatusGet` | `number`、`expected_base_sha`、`expected_head_sha` | `PullMergeStatus(ApiPullMergeStatus)` |
-| `PullRebaseMerge` | `number`、`expected_base_sha`、`expected_head_sha` | `PullMergeResult(ApiPullMergeResult)` |
-| `CompareGet` | `base`、`head` | `Compare(ApiCompare)` |
-| `RangeCompareGet` | SHA `base`、SHA `head`、`page` | `RangeCompare(ApiRangeCompare)` |
-| `PullCommitPageGet` | `number`、`page`（1–3） | `PullCommitPage(Array[ApiRangeCommit])` |
-| `ResolveShaGet` | 短或完整 `sha` | `ResolvedSha(String)` |
-| `PullFiles` | `number`、`page` | `Files(Array[ApiFile])` |
-| `ContentGet` | `path`、`revision` | `Content(ApiSource)` |
-| `CommentsList` | `target` | `Comments(ApiCommentBundle)` |
-| `IssueCommentCreate` | `number`、`body` | `IssueComment(ApiIssueComment)` |
-| `ReviewCommentCreate` | `number`、`commit_id`、`path`、`line`、`side`、`body` | `ReviewComment(ApiReviewComment)` |
-| `CommitCommentCreate` | `sha`、`path`、`position`、`body` | `CommitComment(ApiCommitComment)` |
-| `ReviewReplyCreate` | `number`、`comment_id`、`body` | `ReviewComment(ApiReviewComment)` |
-| `IssueCommentDelete` | `comment_id` | `Deleted(DeleteResult)` |
-| `ReviewCommentDelete` | `comment_id` | `Deleted(DeleteResult)` |
-| `CommitCommentDelete` | `comment_id` | `Deleted(DeleteResult)` |
+### 完整 `GitHubRequest` 清单
 
-评论目标为 `Commit(sha~)`、`Pull(number~)` 或 `PullCommit(number~, sha~)`。
-评论侧别为 `Left` 或 `Right`，分别编码为 `{"$tag":"Left"}` 或 `{"$tag":"Right"}`。
-`ApiSource` 包含 `base64`、`size` 和 `content_type`；
-`ApiSource::decode` 校验 Base64 编码，并检查解码后的字节长度。
+| 分类 | 请求 | 除 `owner`、`repo` 外的参数 | `RpcValue` 结果变体 |
+| --- | --- | --- | --- |
+| **首页** | `ViewerPullsGet` | `kind`、可选 `cursor` *（无需 `owner`/`repo`）* | `ViewerPulls(ApiViewerPulls)` |
+| **首页** | `PullCommitsGet` | `number`、可选 `cursor` | `PullCommits(ApiPullCommits)` |
+| **Diff / 源码** | `CommitGet` | `sha`、`page` | `Commit(ApiCommit)` |
+| **Diff / 源码** | `PullGet` | `number` | `Pull(ApiPull)` |
+| **Diff / 源码** | `PullSnapshotGet` | `number` | `PullSnapshot(ApiPullSnapshotResult)` |
+| **Diff / 源码** | `CompareGet` | `base`、`head` | `Compare(ApiCompare)` |
+| **Diff / 源码** | `RangeCompareGet` | SHA `base`、SHA `head`、`page` | `RangeCompare(ApiRangeCompare)` |
+| **Diff / 源码** | `PullCommitPageGet` | `number`、`page`（1–3） | `PullCommitPage(Array[ApiRangeCommit])` |
+| **Diff / 源码** | `ResolveShaGet` | 短或完整 `sha` | `ResolvedSha(String)` |
+| **Diff / 源码** | `PullFiles` | `number`、`page` | `Files(Array[ApiFile])` |
+| **Diff / 源码** | `ContentGet` | `path`、`revision` | `Content(ApiSource)` |
+| **Viewed** | `PullViewedGet` | `number` | `PullViewed(ApiPullViewed)` |
+| **Viewed** | `PullFileViewedSet` | `number`、`path`、`viewed`、`base_sha`、`head_sha` | `FileViewed(ApiFileViewedResult)` |
+| **合并 / CI** | `PullMergeStatusGet` | `number`、`expected_base_sha`、`expected_head_sha` | `PullMergeStatus(ApiPullMergeStatus)` |
+| **合并 / CI** | `PullRebaseMerge` | `number`、`expected_base_sha`、`expected_head_sha` | `PullMergeResult(ApiPullMergeResult)` |
+| **评论** | `CommentsList` | `target`（`Commit` / `Pull` / `PullCommit`） | `Comments(ApiCommentBundle)` |
+| **评论** | `IssueCommentCreate` | `number`、`body` | `IssueComment(ApiIssueComment)` |
+| **评论** | `ReviewCommentCreate` | `number`、`commit_id`、`path`、`line`、`side`（`Left` / `Right`）、`body` | `ReviewComment(ApiReviewComment)` |
+| **评论** | `CommitCommentCreate` | `sha`、`path`、`position`、`body` | `CommitComment(ApiCommitComment)` |
+| **评论** | `ReviewReplyCreate` | `number`、`comment_id`、`body` | `ReviewComment(ApiReviewComment)` |
+| **评论** | `IssueCommentDelete` | `comment_id` | `Deleted(DeleteResult)` |
+| **评论** | `ReviewCommentDelete` | `comment_id` | `Deleted(DeleteResult)` |
+| **评论** | `CommitCommentDelete` | `comment_id` | `Deleted(DeleteResult)` |
 
-`RangeCompareGet` 按每页 100 个提交读取 GitHub compare API。`ApiRangeCompare`
-包含比较起点与 merge base SHA、提交总数、提交摘要和可选文件列表。比较终点沿用请求中的固定 SHA，因为 GitHub 响应不含 `head_commit`。
-每个 `ApiRangeCommit` 还包含其父提交 SHA。
-GitHub 只在第一页返回文件，最多 300 个；第一页达到 300 个文件时前端不提供区间 review。
+---
 
-PR 区间选择器对不超过 250 个提交的 PR 使用 `PullCommitPageGet`，每页 100 个，并在每页后复核 PR 的 base、head、仓库和提交数。超过 250 个提交或数量缺失时，使用固定 SHA 的 compare 分页。`ResolveShaGet` 使用 GitHub 的 SHA 媒体类型，仅接受与输入前缀匹配的完整 SHA，再进行分享区间的比较。
-PR 提交列表完整加载后，选择器只支持从 merge base 到 PR head 的单父提交链；分叉或合并历史仍可查看完整 PR diff。
+## PR 快照与提交区间
 
-`PullSnapshotGet` 是登录后可用的只读操作。返回 `Complete(ApiPullSnapshot)`，
-包含 metadata、comparison、files 和版本签名；超过 300 个文件或编码响应超过
-8 MiB 时返回 `MetadataOnly(ApiPull)`，前端继续使用原有分页流程。比较与文件
-分页最多并行两个上游读取，完成后独立复核 metadata，版本漂移最多重建一次。
-全进程 64 MiB LRU 按会话和认证代次隔离，缓存命中仍需复核 metadata。
+### `PullSnapshotGet`（登录后冷读取）
+
+- 返回 `Complete(ApiPullSnapshot)`（包含 metadata、comparison、files 和版本签名）；当 PR 超过 **300 个文件** 或编码响应超过 **8 MiB** 时返回 `MetadataOnly(ApiPull)`，由前端回退到原有分页加载。
+- 比较与文件分页最多并发 **2** 个上游读取，完成后独立复核 metadata，发生版本漂移时最多重建 **1** 次。
+- 全进程 **64 MiB LRU** 按会话与认证代次隔离；即便命中缓存也会重新核对最新 metadata。
+
+### 提交区间（`RangeCompareGet`、`PullCommitPageGet`、`ResolveShaGet`）
+
+- `RangeCompareGet` 按每页 100 个提交读取 GitHub compare API，返回起点与 merge base SHA、提交总数、提交摘要（含父提交 SHA）以及可选文件列表（仅第一页返回，上限 300 个；第一页达到 300 个文件时前端不提供区间 review）。终点沿用请求中的固定 SHA（GitHub 不返回 `head_commit`）。
+- PR 区间选择器对 ≤ **250** 个提交的 PR 使用 `PullCommitPageGet`（每页 100 条），每页后核对 base/head/仓库/提交数；更大 PR 或缺少计数时改用固定 SHA compare 分页。仅当完整提交列表构成从 merge base 到 PR head 的单父提交链时启用区间选择（分叉或合并历史仍保留完整 PR diff）。
+- `ResolveShaGet` 使用 GitHub SHA 媒体类型，仅接受与输入前缀匹配的完整 SHA。
+
+---
 
 ## 登录后首页
 
-`ViewerPullsGet` 接收 `kind: {"$tag":"ReviewRequested"}` 或
-`kind: {"$tag":"Authored"}`，以及可选 `cursor`，不接收仓库、用户名或搜索表达式。
-后端使用当前会话，固定搜索 `is:pr is:open`，分别附加
-`user-review-requested:@me` 或 `author:@me`，按更新时间倒序，每页最多 50 条。
-范围为 GitHub App 授权可读取的仓库；仅团队请求 Review 不包含在内，本人草稿包含在内。
+### `ViewerPullsGet`
 
-`ApiViewerPulls` 包含 `items`、`total_count`、可选 `next_cursor` 和 `incomplete`。
-PR 摘要为 `owner`、`repo`、`number`、`title`、`author`、`updated_at`、`draft`。
-原始搜索窗口首次返回完整响应（`incomplete_results=false`）前，总数为暂定值，
-重试该窗口时可以更新。首次完整响应确认本次遍历的初始总数，后续页和拆分后的子窗口
-均沿用该总数，即使分页期间 GitHub 搜索索引发生变化。超过 1,000 条时拆分互不重叠的
-更新时间窗口，保留边界秒内的全部结果。同一秒超过限制、上游返回不完整结果，或当前请求
-达到窗口探索次数上限时，以 `incomplete` 明确提示，并提供继续或重试该窗口的游标。
-游标经过认证并绑定会话、认证代次与操作；刷新从头查询，已加载行在分页失败时保留。
+- 仅接受 `kind`（`{"$tag":"ReviewRequested"}` 或 `{"$tag":"Authored"}`）与可选签名 `cursor`，浏览器不能提交用户名或自定义搜索表达式。
+- 服务端固定查询 `is:pr is:open` 叠加 `user-review-requested:@me` 或 `author:@me`，按更新时间倒序、每页 50 条，覆盖当前用户 GitHub App 授权可读仓库（不含仅团队请求 Review，包含本人草稿）。
+- 返回 `{items, total_count, next_cursor?, incomplete?}`，每条摘要含 `{owner, repo, number, title, author, updated_at, draft}`。
+  - 原始搜索窗口首次获得完整响应（`incomplete_results=false`）前，`total_count` 为暂定值；确认后在后续分页与拆分窗口中保持固定。
+  - 超过 1,000 条时拆分互不重叠的更新时间窗口并保留边界秒内结果；单秒超限、上游不完整或窗口探索达到上限时，通过 `incomplete` 明确提示并保留 `next_cursor` 与已加载行。
 
-`PullCommitsGet(owner, repo, number, cursor?)` 在提交数不超过 250 条时使用 PR 的
-GraphQL `commits` connection；超过时从第一页开始使用分页的
-[REST compare](https://docs.github.com/en/rest/commits/commits#compare-two-commits)，
-在 PR 所属的 base 仓库中按快照的完整 base/head SHA 查询，支持 fork PR。
-整个分页过程使用同一种数据源，每页 100 条，保持该来源的 GitHub 顺序。
-`ApiPullCommits` 包含 `items`、
-`total_count`、可选 `next_cursor`、`base_sha`、`head_sha`；commit 摘要仅包含
-`sha`、`message`（消息首行）、`author`（登录名或姓名）、`committed_at`（提交者时间），
-不含文件 diff。游标绑定仓库、PR、快照、数据源和分页位置。
-每页读取前后核对 base/head 和提交总数；compare 总数、页长度或累计数量不一致时拒绝响应，
-沿用现有上游超时和响应大小限制。base/head 或总数
-变化返回 `pull_commits_changed`（409），前端从第一页重新获取该提交列表；刷新期间
-保留旧提交，直到替换内容准备就绪。反复变化时保留手动重试。GraphQL 部分成功响应也
-视为失败。两个新操作均要求登录且为只读。
+### `PullCommitsGet`
 
-任一 PR 列表或提交列表的带游标请求收到 `invalid_cursor` 时，从第一页重新获取该列表。
-刷新期间只重置暂存页，旧条目和总数继续显示；普通分页则清空受影响列表的条目、总数和
-游标。提交列表同时清除旧快照和重启计数，保留展开状态；折叠中的
-列表等待再次展开后加载。其他列表与缓存保持可用。第一页本身仍返回 `invalid_cursor` 时，
-显示错误和 **Retry**，不自动循环；Retry 从第一页开始。这也适用于在另一标签页退出并
-重登同一账号后失效的游标。身份、导航和请求代次校验继续丢弃迟到响应。
+- ≤ 250 条提交使用 PR 的 GraphQL `commits` connection；超过时从第 1 页起使用分页 [REST compare](https://docs.github.com/en/rest/commits/commits#compare-two-commits)（在 base 仓库按完整 base/head SHA 查询，支持 fork PR）。整次遍历固定同一数据源，每页 100 条。
+- 返回 `{items, total_count, next_cursor?, base_sha, head_sha}`，提交摘要仅含 `sha`、首行 `message`、`author`、`committed_at`（不含 diff）。
+- 每页前后校验 base/head 与提交总数；拒绝 GraphQL 部分成功或不一致计数；发生漂移返回 `409 pull_commits_changed`，前端从第 1 页重启（刷新期间保留旧行，反复变化时提供手动重试）。
 
-首页各组和各 PR 的加载、错误状态独立。内存缓存支持历史导航和页面恢复。刷新时两组
-从第一页分别重新获取，达到原先已展示的深度后才替换旧条目；展开的提交列表也会重新校验。
-刷新失败时保留可用内容并允许重试。退出、切换账号或会话过期时立即清空缓存。
+### 游标失效与首页缓存
 
-## 合并状态与 rebase 合并
+- 游标经认证并绑定会话代次、操作类型以及（对提交列表）仓库/PR/快照/数据源/位置。
+- 带游标请求收到 `invalid_cursor` 时自动从第 1 页重启该列表（刷新期仅重置暂存页，常规分页清空该列表；同时可恢复因他标签页重新登录导致的游标失效）。第 1 页自身返回 `invalid_cursor` 时显示错误和 **Retry**，不自动死循环。
+- 首页内存缓存跨越历史导航保留；刷新按原展示深度重建并复核展开提交；退出、切账号或会话过期时立即清空。
 
-`PullMergeStatusGet` 要求当前会话已登录，读取 PR 当前状态，并要求 base/head SHA 与页面展示的快照一致。
-返回值包含 open、draft、merged、GitHub 的可选 `mergeable` 与 `rebaseable`、
-`mergeable_state`，以及固定 head commit 的 CI 详情。快照不一致时返回
-`pull_snapshot_changed`（409）。
+---
 
-CI 会聚合分页的 Check Runs 与 combined Commit Statuses。每项包含名称、归一化状态
-（`Success`、`Pending`、`Failure` 或 `Neutral`）、描述、可选的 HTTP(S) 详情链接和来源。
-汇总优先级依次为 Failure、Pending、Success、Neutral；没有检查时不返回汇总状态。
-两个来源独立容错：一个来源读取失败时仍返回另一来源的数据，并在 `ci_warnings` 中明确提示。
-每个来源最多读取 100 页，每页 100 项。
+## 合并状态与 Rebase 合并
 
-`PullRebaseMerge` 是要求登录的写操作，复用其他 mutation 的 Origin/CSRF 校验。
-后端重新读取 PR，拒绝快照变化、已关闭、已合并、草稿，以及未知或为假的可合并状态；
-随后以预期 head SHA 和 `merge_method: "rebase"` 调用 GitHub 合并接口。
-类型化结果包含 `merged`、可选合并 commit `sha` 和 `message`。稳定错误码会区分
-身份过期、权限不足、仓库规则阻止、冲突、快照变化、合并被拒、限流及上游故障。
-每次点击合并时，前端先重新获取 CI 和合并状态并更新卡片，只有快照仍匹配且 PR 仍可操作时
-才提交写请求。读取失败就停止；再次点击会重新校验。非必需 CI 的失败或运行中状态不单独
-阻止合并，由 GitHub 合并接口执行仓库规则。状态查询与合并是独立请求，页面状态不保证
-持续实时或与合并原子一致。轮询和普通刷新不会提交合并；仅在状态未定时按
-2、4、8、16、30、30 秒轮询，并在页面恢复时刷新。
+### `PullMergeStatusGet`
+
+- 要求登录并校验 PR base/head SHA 与页面快照一致（不一致返回 `409 pull_snapshot_changed`）。
+- 返回 open/draft/merged、可选 `mergeable`/`rebaseable`、`mergeable_state` 及固定 head commit 的 CI 汇总。
+- 聚合分页的 **Check Runs** 与 combined **Commit Statuses**（各上限 100 页 × 100 项），归一化为 `Failure > Pending > Success > Neutral`（无检查项时为空）。两路独立容错，任一路失败时通过 `ci_warnings` 提示。
+
+### `PullRebaseMerge`
+
+- 要求登录、Origin 与 CSRF 的写操作。后端重新读取 PR，拒绝快照变化、已关闭/已合并/草稿或未知/不可合并状态，再以预期 head SHA 与 `merge_method: "rebase"` 调用 GitHub 合并接口。
+- 返回 `{merged, sha?, message}`，稳定区分认证过期、权限不足、仓库规则、冲突、快照漂移、合并被拒、限流与上游故障。
+- **前端防误操作**：每次点击合并前先拉取最新合并/CI 状态并更新卡片，仅当快照仍匹配且可操作时才提交写入。非必需 CI 失败/运行中不在本地拦截，由 GitHub 在合并接口执行仓库规则。合并状态未定时按 `2、4、8、16、30、30 秒` 轮询并在页面恢复时刷新；轮询与普通刷新绝不会触发合并。
+
+---
 
 ## Viewed 同步
 
-两个 Viewed 操作均要求登录。`PullFileViewedSet` 属于写操作，复用 Origin/CSRF 校验。
-PR 编号在协议中仍为十进制字符串，但必须落在 GraphQL 正 `Int` 范围内（1–2,147,483,647）。
+- `PullViewedGet` 与 `PullFileViewedSet` 均要求登录（写入同时校验 Origin/CSRF）。PR 编号以十进制字符串传输，范围需符合 GraphQL 正 `Int`（`1–2,147,483,647`）。
+- `ApiPullViewed` 返回 `{base_sha, head_sha, files}`（PR 的 base/head，非 diff merge base），状态为 `Viewed`、`Unviewed` 或 `Dismissed`（查看后有新改动）。写入传入当前路径（重命名取新路径）与布尔值 `viewed`。
+- **后端执行**：后端持有固定 GraphQL 查询与 mutation，解析 PR node ID，每页读 100 文件（上限 3,000），拒绝重复游标/重复路径/部分错误，并在分页期间和写入前后核对快照（`409 pull_snapshot_changed`）。因 GitHub [`markFileAsViewed`](https://docs.github.com/en/graphql/reference/pulls#markfileasviewed) 不支持条件 SHA，并发 push 无法原子阻止，但检测到漂移后会停止标记直至重载。
+- **单进程每 PR FIFO 队列**：按 `(GitHub 用户 ID, 不区分大小写的仓库, PR 编号)` 跨会话串行调度 Viewed 读写；写操作从预检到结果校验全程占位，浏览器断连也不提前释放。
+- **前端持久化确认**：发送写入前将 `{operation_id, user_id, repo, pr, 原始路径, target_state, base_sha, head_sha}` 写入 `sessionStorage`（写入失败则取消请求；不存凭据、源码、评论或折叠状态）。
+  - 明确失败时回滚 Viewed 状态（及未改动的展开状态）。
+  - 超时或断网进入 **Waiting for GitHub confirmation（等待 GitHub 确认）**，保留乐观状态、展开与草稿，永不自动重发写入。
+  - 立即读取确认后按 `2、4、8、16、30、30 秒` 自动重查（同时仅一条在途），遇限流、认证失败或快照变化暂停（可通过 **Recheck Viewed** / **Load latest** 恢复），仅当读到目标状态才解锁。`sessionStorage` 仅限当前标签页，无跨设备同步或超时过期。
 
-`ApiPullViewed` 包含 `{base_sha, head_sha, files}`，每个文件为 `{path, state}`。
-状态为 `{"$tag":"Viewed"}`、`{"$tag":"Unviewed"}` 或 `{"$tag":"Dismissed"}`；
-Dismissed 表示查看后出现新修改。`ApiFileViewedResult` 包含 `{base_sha, head_sha, file}`。
-写入使用当前文件路径（重命名时使用新路径）、布尔目标 `viewed` 和 PR 的 base/head SHA；
-这里的 base SHA 不是 diff 使用的 merge base。
-
-后端持有固定的 GraphQL 查询和 mutation，并自行解析 PR node ID。
-每页读取 100 个文件，上限 3,000；重复游标、重复路径或不完整分页均报错。
-读取期间逐页和结束后核对快照，写入前及 mutation 返回的 PR 中也核对快照，
-变化时返回 `pull_snapshot_changed`（409）。GitHub 的
-[Viewed mutation](https://docs.github.com/en/graphql/reference/pulls#markfileasviewed)
-不支持条件 SHA，因此不能原子阻止并发 push；检测到变化后，页面停止标记，直到加载最新 diff。
-HTTP 200 中的 GraphQL errors（包括部分成功响应）同样视为失败。
-
-GitHub 持久化 Viewed 状态。单进程后端按 GitHub 用户 ID、仓库（不区分大小写）和 PR 编号，
-将 Viewed 读写按 FIFO 顺序执行，包括来自不同会话的请求；不同范围独立运行。
-写操作从快照预检、mutation 到结果校验始终占有队列位置，浏览器断开也不会提前释放。
-上游超时仍然生效；排队等待失败时返回错误，不执行操作。空闲协调器会被清理。
-
-前端按页面、账号、快照和请求序号隔离响应与重查定时器。发出 mutation 前，先将操作 ID、
-GitHub 用户 ID、仓库、PR 编号、原始当前路径、目标状态及 base/head SHA 保存到 `sessionStorage`。
-存储失败时不发送写入。记录不包含凭据、源码、评论或展开选择。确认完成或明确拒绝后，
-只删除操作 ID 匹配的记录，防止迟到回调删除新操作。
-
-超时、网络中断或请求被中断时进入待确认状态，只有读取到保存的目标状态才解除该文件的禁用。
-旧值及读取失败均不代表写入被拒绝：页面继续显示 **Waiting for GitHub confirmation（等待 GitHub 确认）**，
-保留乐观状态、展开选择和草稿。明确失败仍回滚 Viewed 状态；没有后续交互时也恢复原始展开状态。
-待确认文件不能通过 **Retry Viewed** 重发 mutation，其他文件继续可操作；恢复过程从不自动重发写入。
-
-立即确认读取后，按 2、4、8、16、30、30 秒自动重查，每轮最多一个读取在途。
-次数耗尽后保留记录，提供 **Recheck Viewed（重新检查 Viewed）**。限流、身份失效及快照变化时暂停。
-手动重查或页面恢复开启新一轮；快照变化须先 **Load latest**。登录及刷新恢复在身份和 PR 文件列表
-就绪后按用户、仓库、PR、路径匹配记录，不依赖索引；切账号隔离记录。加载新快照仍保留未决操作，
-但不恢复旧展开信息。
-
-未决记录不因等待时间自动过期。当前标签页的会话存储覆盖页面刷新和登录恢复，但关闭标签页或
-清除存储后可能丢失；不保证跨浏览器或设备协调。现有协议没有远端操作完成凭据，不确定操作
-可能长期无法确认。读到目标值仅表示当前状态满足请求，不构成跨客户端操作顺序的保证。
+---
 
 ## 认证接口
 
-`GET /api/auth/status` 返回 `Response[ApiAuthStatus]`。状态包含
-`authenticated`，以及可选的 `csrf_token`、`login`、`user_id`、`install_url` 和 `device_flow`。
-无有效会话时只返回匿名状态，不包含 `csrf_token`，也不创建会话或设置 Cookie。
-开始登录时，浏览器以空 JSON 对象 `{}` 和与配置精确匹配的 Origin 请求
-`POST /api/auth/session`。该接口创建或复用登录会话，并返回状态和 CSRF 令牌。
-设备授权流程包含 `id`、`phase`、`user_code`、`verification_uri`、
-`expires_at`（以秒为单位的 Unix 时间戳）、`retry_after`（秒）和 `message`。
-阶段为 `Starting`、`Pending`、`Verifying`、`Completed`、`Cancelled`、`Expired`、
-`Denied` 或 `Failed`，采用相同的带标签枚举格式。
+| 接口 | 请求体 | 响应 | 说明 |
+| --- | --- | --- | --- |
+| `GET /api/auth/status` | — | `Response[ApiAuthStatus]` | 不创建会话或 Cookie；无有效会话时不含 `csrf_token`（持有未登录会话时仍返回 `csrf_token`）。 |
+| `POST /api/auth/session` | `{}` | `Response[ApiAuthStatus]` | 要求精确匹配配置的 Origin；创建或复用登录会话。 |
+| `POST /api/auth/device/start` | `DeviceStart`（`{attempt_id}`） | `Response[DeviceResponse]` | 返回 `{request_id, status}`；复用已有尝试时 `status.device_flow.id` 可能与 `attempt_id` 不同。 |
+| `POST /api/auth/device/poll` | `DeviceAuthorization`（`{authorization_id}`） | `Response[DeviceResponse]` | `request_id` 与 `status.device_flow.id` 均须匹配。 |
+| `POST /api/auth/device/cancel` | `DeviceAuthorization`（`{authorization_id}`） | `Response[DeviceResponse]` | 同样接受初始 `attempt_id`。 |
+| `POST /api/auth/logout` | — | `Response[Unit]`（`value: null`） | 客户端随后重查 `/api/auth/status`。 |
 
-`POST /api/auth/device/start` 接收 `DeviceStart`（`{attempt_id}`）。
-poll 和 cancel 接口接收 `DeviceAuthorization`（`{authorization_id}`）。
-三个接口均返回 `Response[DeviceResponse]`，其中的值为 `{request_id,status}`。
-`request_id` 回传提交的标识符；`status.device_flow.id` 表示实际授权 ID。
-当 start 复用已有登录尝试时，实际授权 ID 可能与提交的标识符不同。
-poll 响应中的这两个标识符都必须与请求匹配。
+`device_flow` 字段：`{id, phase, user_code, verification_uri, expires_at（Unix 秒）, retry_after（秒）, message}`；阶段为 `Starting`、`Pending`、`Verifying`、`Completed`、`Cancelled`、`Expired`、`Denied` 或 `Failed`。
 
-`POST /api/auth/logout` 返回 `Response[Unit]`，其中 `value:null`。
-客户端随后重新查询状态以确认匿名状态；该读取不会创建会话或 CSRF 令牌。
+---
 
-## 校验与调度
+## 严格校验与客户端调度
 
-`decode_request` 先解码请求，再将重新编码的 JSON 与输入比较，最后检查语义约束。
-这一过程会拒绝额外字段、缺失的必填字段、未知标签、整数位置的小数值和数值溢出。
-仓库名、SHA 和相对路径均有约束；页码范围为 1–10,000，行号和位置为正 `Int`，
-标识符为有符号 64 位正整数。评论不得仅包含空白，且 UTF-8 编码后的长度必须为 1–65,536 字节。
-设备 ID 长度为 16–128 个字符，可包含字母、数字、`_` 或 `-`。
+- **往返严格 JSON 解码（`decode_request`）**：解码后将重编码 JSON 与原始输入比对再做语义校验——拒绝多余字段、缺失必填字段、未知标签、整数位小数值与溢出。
+- **参数边界**：页码 `1–10,000`；行号/位置为正 `Int`；ID 为有符号 64 位正整数；评论非纯空白且 `1–65,536` UTF-8 字节；设备 ID 为 `16–128` 位 `[A-Za-z0-9_-]`。
+- **仓库路径规则（`valid_repository_path`）**：用于源码读取、行内评论和 Viewed 路径。拒绝空串、NUL、首尾 `/`、空/`. `/`..` 段及长度 > 4,096；原样保留反斜杠、换行、制表符、DEL、Unicode、空格和 `%?#`（不裁剪、不归一化），源码 URL 对每个 `/` 分段单独做 UTF-8 百分号编码，评论与 GraphQL 直接传原始 JSON 字符串。静态/本地路径继续沿用更严格的 `valid_path` 以及 realpath/符号链接逃逸检查。
+- **上下游数据防护**：后端移除上游 `null` 字段、在数值转换前保留十进制 ID、只解码已建模字段，异常上游返回 `invalid_github_response`；客户端收到异常响应或非预期变体返回 `invalid_server_response`。
+- **前端职责边界**：`frontend/internal/github_client` 统一管理 CSRF、请求代次、认证版本、状态序号、待完成 start、取消与唯一共享轮询任务。浏览器 FFI 只提供 `fetch`、流/文本读取、`AbortController` 和定时器；应用在 `pagehide` 与卸载时清理，并在重新激活时恢复。
 
-`valid_repository_path` 用于源码读取、PR/commit 行内评论、Viewed 写入及 GitHub Viewed
-列表返回的路径。它拒绝空路径、NUL、开头或结尾的斜杠、空组件、`.`、`..` 组件，以及超过
-4,096 的字符串（沿用 `String.length()` 上限）。反斜杠、换行、制表符、DEL、Unicode、空格及
-`%?#` 均作为文件名字符保留。路径不裁剪、不归一化：源码 URL 对每个以 `/` 分隔的组件分别
-按 UTF-8 百分号编码，评论和 GraphQL 使用原始 JSON 字符串。支持范围为 JSON 字符串能够无损
-表达的文件名。`valid_path` 保留较严格的静态/本地路径规则，静态资源的 realpath、目录边界及
-符号链接逃逸检查保持不变。RPC 协议仍为 v2。
+---
 
-后端移除上游值为 null 的字段，在数值转换前保留十进制标识符，并只解码已建模字段。
-已建模字段的值无效时，返回 `invalid_github_response`。
-客户端收到格式错误的响应或非预期的结果变体时，返回 `invalid_server_response`。
-
-前端 `internal/github_client` 管理 CSRF、请求代次、认证版本、会话读取序号、
-待完成的登录发起请求、取消操作，以及唯一的共享轮询任务。
-轮询延迟和登录发起重试属于客户端调度参数，不作为 RPC 参数发送。
-浏览器 FFI 仅负责 fetch、响应文本读取、AbortController 取消和定时器。
-应用在 `pagehide` 和订阅卸载时执行清理，并在重新激活时恢复状态。
-
-## 验证
+## 验证命令
 
 在仓库根目录执行：
 

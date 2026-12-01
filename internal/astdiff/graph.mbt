@@ -266,19 +266,10 @@ fn Edge::cost(self : Edge) -> UInt32 {
       // difference, capped at 40.
       let base = @cmp.minimum(40U, depth_difference + 1U)
 
-      // If the node is only punctuation, increase the
-      // cost. It's better to have unchanged variable names
-      // and novel punctuation than the reverse.
-      //
-      // We want a sufficiently large punctuation cost such
-      // that unchanged variables always win, even if there
-      // are replacement edges elsewhere.
-      //
-      // Replacement edges have a cost between 500 and 600,
-      // so they can be up to 100 less than two novel nodes.
-      // If we have replacements either side of a node
-      // (e.g. see comma_and_comment_1.js), then that's
-      // potentially a cost difference of 200.
+      // Punctuation carries an extra 200-point penalty so unchanged identifiers
+      // always beat matching incidental punctuation (like commas), even when
+      // adjacent replacement edges (cost 500–600, up to 100 cheaper than two
+      // 300-point novel edges) appear on both sides.
       let incr = if probably_punctuation { 200U } else { 0U }
       base + incr
     }
@@ -315,10 +306,7 @@ fn allocate_if_new(v : Vertex, seen : HashMap[Vertex, Array[Vertex]]) -> Vertex 
     existing.push(v)
     v
   } else {
-    // use a array to enable experiments with the value
-    // of how many possible parenthesis nestings to explore.
-    //
-    // never have more than 2 nodes
+    // Store at most two distinct delimiter-nesting states per vertex key.
     let existing = Array(capacity=2)
     existing.push(v)
     seen[v] = existing
@@ -644,7 +632,6 @@ fn set_neighbours(
       }
     }
   }
-  // assert_false(neighbours.is_empty())
   v.neighbours.val = Some(neighbours)
 }
 

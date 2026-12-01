@@ -2,153 +2,153 @@
 
 [中文版](./INTERNAL_CN.md)
 
-The `ast_hunks` package turns syntax-level match positions into the line-level geometry needed to render an AST diff. The AST matcher describes which source spans are unchanged or novel; a renderer instead needs ordered left/right rows, compact changed regions, and context windows. This package is the bridge between those representations.
+The `ast_hunks` package bridges **syntax-level match positions** and **line-level display geometry**. The AST matcher tells us which source spans are `Unchanged` or `Novel`; renderers instead need ordered left/right rows, compact changed hunks, and context windows.
 
-It does not decide syntax-node identity, compute intraline highlight ranges, or build final diff blocks. Those responsibilities remain with the AST matcher and the surrounding alignment pipeline.
+It intentionally does **not** decide syntax identity, compute intraline highlight spans, validate out-of-bounds positions, choose fallback policies, or build final `DiffBlock` values—those remain with the AST matcher and the surrounding `internal/alignment` pipeline.
 
-## Two Parallel Products
+---
 
-The package deliberately builds two related products independently:
+## Core Design: Two Parallel Products
 
-1. A complete line-pair table for rendering, produced by `all_matched_lines_filled`.
-2. Sparse changed cores, produced by `matched_pos_to_hunks`.
+`ast_hunks` constructs two separate structures from the same input positions:
 
-The complete table preserves source order and lines with no syntax position, while a hunk records only the lines implicated by novel syntax. `contextual_index_range_for_hunk` later locates a sparse core in the complete table and adds context. Keeping these products separate prevents context and syntax-free lines from being mistaken for changes.
+1. **Complete line-pair table** (`all_matched_lines_filled`) — Every displayable line from both sides in monotonic order, including lines with no syntax spans (blank lines, whitespace, etc.).
+2. **Sparse changed cores** (`matched_pos_to_hunks`) — Compact `AstHunk` regions recording only lines implicated by `Novel` spans.
 
-## Input and Coordinate Model
+Later, `contextual_index_range_for_hunk` locates each sparse core inside the complete table and expands it by the caller's context radius. Keeping the complete display geometry separate from changed cores prevents context or syntax-free lines from ever being mistaken for changes.
 
-Each side supplies an ordered sequence of `MatchedPos` values. A position contains a single-line source span and one of two kinds:
+---
 
-- `Unchanged` carries an array of spans for the corresponding syntax on the opposite side. The array can be empty after source filtering.
-- `Novel` marks syntax that has no unchanged counterpart.
+## Input & Coordinate Model
 
-Input spans use one-based line numbers. Every line number exposed by this package is converted to a zero-based index relative to the source-line arrays passed by the caller. In a per-declaration diff, these are declaration-local indexes, not whole-file indexes.
+Each side supplies an ordered stream of `MatchedPos` items, each carrying a single-line span and one of two kinds:
 
-A line pair `(Int?, Int?)` is a display row:
+- **`Unchanged`** — Carries an array of opposite-side spans (which may be empty after source filtering).
+- **`Novel`** — Marks syntax with no unchanged counterpart.
+
+**Coordinate convention:** Input spans use **1-based** line numbers. Every line index exposed by `ast_hunks` is converted to a **0-based** index into the caller's source-line array (declaration-local in per-unit diffs, file-local in whole diffs).
+
+### Display rows `(Int?, Int?)`
 
 | Pair | Meaning |
 | --- | --- |
-| `(Some(lhs), Some(rhs))` | Show the two source lines on the same row. |
+| `(Some(lhs), Some(rhs))` | Show both source lines on the same row. |
 | `(Some(lhs), None)` | Show a left-only row. |
 | `(None, Some(rhs))` | Show a right-only row. |
-| `(None, None)` | Invalid and never intentionally emitted. |
+| `(None, None)` | Invalid; never intentionally emitted. |
 
-A two-sided pair is not, by itself, a claim that the lines are equal. It may come from an unchanged anchor, from a changed line that retains unchanged syntax, or from compacting a one-line replacement for display. Consumers must use novel-line membership and source text, rather than pair shape alone, to distinguish context from change.
+> **Important:** A paired row `(Some(lhs), Some(rhs))` does **not** prove the two lines have identical text. It may come from an unchanged anchor, a changed line that retains unchanged tokens, or single-line gap compaction. Callers must check novel-line sets and exact text equality to classify context vs. change.
 
-## Hunk Representation
+### `AstHunk` structure
 
-An `AstHunk` contains three pieces of information:
+- `lines`: sparse, ordered changed core (no context lines).
+- `novel_lhs`: set of left line indexes containing at least one `Novel` span in this hunk.
+- `novel_rhs`: corresponding set for the right side.
 
-- `lines` is the sparse, ordered changed core. Context is not stored here.
-- `novel_lhs` is the set of left line indexes containing at least one novel span in this hunk.
-- `novel_rhs` is the corresponding set for the right side.
+Because `novel_lhs` and `novel_rhs` are side-specific, a paired row can be novel on only one side (e.g., when a line keeps unchanged tokens while gaining or losing others).
 
-The novel sets are side-specific. A paired row may be novel only on one side, which is common when a line keeps some unchanged tokens while gaining or losing other tokens.
+---
 
-## Building the Complete Line-Pair Table
+## Stage 1: Building the Complete Line-Pair Table
 
-### Conservative Unchanged Anchors
+### 1. Conservative unchanged anchors
 
-All unchanged span correspondences are first collapsed to line-to-line relations. Several syntax positions on one line may point to several positions on another line, so this collapse can be ambiguous.
+All `Unchanged` span pairs are collapsed to line-to-line relations. A two-sided anchor is accepted **only** when:
 
-A two-sided anchor is accepted only when the relation is unique in both directions: the current line points to exactly one opposite line, and that opposite line points back only to the current line. Accepted anchors must also increase on both sides. Duplicate positions on the same line and crossing correspondences therefore cannot create repeated or backward rows.
+- The relation is **unique in both directions** (current line maps to one opposite line, and that opposite line maps back only to the current line), and
+- Accepted anchors increase monotonically on both sides.
 
-Ambiguous many-to-many relations are not guessed. Their lines are inserted later as one-sided rows, preserving content without asserting a questionable alignment.
+Ambiguous many-to-many or crossing relations are never guessed; their lines are inserted later as one-sided rows so content is preserved without inventing dubious alignments.
 
-### Restore Every Observable Line
+### 2. Restoring every observable line
 
-After establishing anchors, the algorithm merges in every line mentioned by syntax positions on either side. It then uses the source-line arrays to restore lines that syntax positions do not describe:
+Starting from accepted anchors, the builder merges all syntax-referenced lines and uses the source-line arrays to restore remaining lines:
 
-- Leading and trailing lines are aligned positionally while both sides have lines, with any excess emitted one-sided.
-- Exactly empty lines immediately preceding two-sided anchors are paired backward on both sides.
-- Missing indexes between observed lines are inserted as one-sided rows so each side remains contiguous.
+- Leading and trailing lines pair positionally while both sides have lines, with excess lines emitted one-sided.
+- Exactly empty lines (`""`, not whitespace-only) immediately before a two-sided anchor are paired backward on both sides.
+- Missing indexes between observed lines are filled as one-sided rows so every side stays contiguous and strictly increasing (ignoring `None`).
 
-The result is ordered independently on each side: ignoring `None`, present left indexes increase, and present right indexes increase. The table is display geometry, so it can preserve a complete fragment without requiring every row to have a semantic anchor.
+### 3. Compacting 1-for-1 replacement gaps
 
-### Compact Only the Smallest Replacement Gap
+If filling creates a run of left-only rows followed by right-only rows with **exactly one line on each side**, those two rows compact into a single paired row so simple 1-line replacements render side by side. Larger runs remain separate one-sided rows rather than speculatively pairing lines without AST evidence.
 
-Contiguity filling can create a run of left-only rows followed by right-only rows. If that run contains exactly one line from each side, it is compacted into one paired row. This makes a simple one-line replacement render side by side.
+---
 
-Larger gaps remain as separate left-only and right-only rows. Pairing them by position would imply a correspondence for which the AST supplied no evidence.
+## Stage 2: Building Changed Hunk Cores
 
-## Building Changed Hunk Cores
+### 1. Collecting and ordering novel lines
 
-### Collect and Order Novel Lines
+Every line containing a `Novel` span is a changed line. Between consecutive unchanged anchors, novel lines are ordered deterministically:
 
-Any line containing at least one `Novel` position is a changed line. Novel positions have no direct opposite span, so their cross-side order is inferred from surrounding unchanged positions.
+1. Novel positions on the **previous anchor line** come first.
+2. Lines with **no unchanged line relation** come next.
+3. Positions attached to the **following anchor** come last.
 
-Within a region between unchanged anchors, ordering is deterministic:
+Changed lines that also carry unchanged syntax can reuse the next increasing opposite-line relation to share a row; lines without that evidence remain one-sided. Afterwards, all novel-line sets are merged back so no changed line is ever lost for lacking an anchor.
 
-1. Novel positions on the previous anchor line come first.
-2. Positions on lines with no unchanged line relation come next.
-3. Positions attached to the following anchor come last.
+### 2. Enforcing strict monotonicity
 
-For a changed line that also contains unchanged syntax, the algorithm may use the next increasing opposite-line relation to place both sides on one row. Lines without such evidence remain one-sided. After this ordering pass, all novel line sets are merged back in so no changed line can be omitted merely because it lacked a usable anchor.
+Candidate rows are normalized so both sides increase strictly. If one side's coordinate repeats or moves backward, only that coordinate becomes `None` while the other side is kept; a row is dropped only if both sides disappear.
 
-### Enforce Monotonicity
+### 3. Grouping into raw hunks
 
-The ordered candidates are normalized so each side increases strictly. If one coordinate repeats or moves backward, that coordinate becomes `None`; the other side is retained when possible. A row is discarded only if both coordinates disappear.
+Normalized changed rows group into raw hunks using a fixed **4-line proximity threshold** (independent of `context_lines`): a row joins the current hunk if its left coordinate is within 4 lines of the core's latest left coordinate **or** its right coordinate is within 4 lines of the latest right coordinate. Being side-aware lets insertions and deletions stay grouped whenever either side is locally continuous.
 
-This rule favors a stable, renderable sequence over preserving a dubious two-sided pairing.
+---
 
-### Form Raw Hunks
+## Stage 3: Slicing Context & Merging Hunks
 
-Normalized changed rows are grouped into raw hunks. A row stays in the current hunk when its left coordinate is within four lines of the latest present left coordinate in the core or its right coordinate is within four lines of the latest present right coordinate. Otherwise a new hunk starts.
+1. **Locate the core:** Fill line-number gaps between consecutive core pairs, then locate the first and last rows in the complete table touching any core line on either side.
+2. **Expand context (`contextual_index_range_for_hunk`):** Expand that half-open table-index range by the caller's radius (counted in **aligned table rows**, not raw file lines) and clamp to table bounds. If a core cannot be located, defensively return the whole table.
+3. **Merge touching/overlapping hunks (`merge_adjacent_hunks`):** Compute windows with `context_lines + 1` and merge any hunks whose windows touch or overlap so adjacent rendered hunks do not produce redundant separators:
+   - Union `novel_lhs` and `novel_rhs`.
+   - Concatenate changed cores.
+   - Deduplicate line indexes independently per side, replacing only a duplicated coordinate with `None` so the non-duplicate opposite side is preserved.
 
-The proximity test is intentionally side-aware: insertions and deletions can remain together when they are locally continuous on either side, even if the other side has a larger line-number jump. Each raw hunk then receives only the novel-line sets represented by its core rows.
+---
 
-## Locating Context and Merging Hunks
+## Pipeline Integration
 
-Hunk cores are sparse, but context is sliced from the complete line-pair table. Before locating a core, the package fills the line-number intervals between consecutive changed pairs. It then finds the first and last table rows touching any core line on either side.
+`internal/alignment` drives `ast_hunks` in five steps:
 
-`contextual_index_range_for_hunk` expands that half-open table-index range by the requested radius and clamps it to the table bounds. The radius counts rows in the aligned table, not independent physical distances on the two source files. If a core cannot be located, the defensive result is the whole table rather than an empty or truncated range.
+```text
+1. Validate & map AST spans into the filtered local source view
+2. all_matched_lines_filled   ──► Complete render-row table
+3. matched_pos_to_hunks       ──► Raw sparse hunk cores
+   └─► merge_adjacent_hunks   ──► Merged display regions
+4. contextual_index_range_for_hunk ──► Slice context rows from the complete table
+5. Classify Context vs. Change using novel sets + text equality; apply novel spans for intraline highlights
+```
 
-`merge_adjacent_hunks` computes context windows using `context_lines + 1`. Hunks whose windows overlap or meet are merged, so immediately adjacent rendered regions do not produce artificial separators. Merging:
-
-- unions the two novel-line sets;
-- concatenates the changed cores;
-- removes duplicate line indexes independently on each side;
-- preserves the nonduplicate side of a row by replacing only the duplicated coordinate with `None`.
-
-That last rule matters when overlapping cores mention the same line on one side but different lines on the other.
-
-## Integration with the Alignment Pipeline
-
-The surrounding alignment package uses `ast_hunks` in this order:
-
-1. Validate and map AST positions into the current filtered source view.
-2. Call `all_matched_lines_filled` to build the render-row table.
-3. Call `matched_pos_to_hunks`, then `merge_adjacent_hunks`, to obtain display regions.
-4. Call `contextual_index_range_for_hunk` for each region and slice the row table.
-5. Use novel-line sets plus exact source-text equality to classify context and changed rows; use the original novel spans for intraline highlighting.
-
-Out-of-bounds position handling and lexical fallback happen before or around this package. `ast_hunks` assumes its position streams and source arrays already refer to the same local coordinate space.
+---
 
 ## Expected Behavior in Common Scenarios
 
-| Scenario | Conceptual result |
+| Scenario | Conceptual Result |
 | --- | --- |
-| A line gains a token but retains unchanged tokens | The old and new lines can share a row; only the side containing the novel span is marked novel. |
-| One line has several unchanged positions pointing to the same opposite line | The de-duplicated one-to-one line relation can still be an anchor. |
-| A line maps to multiple opposite lines | No unchanged anchor is asserted for that relation. |
-| Unchanged relations would cross | Later non-increasing coordinates are dropped instead of reordering the display. |
-| Empty lines occur immediately before matching syntax | The empty lines are paired backward as stable context. |
-| One unanchored line exists on each side of a gap | The two rows are compacted into a visual one-line replacement. |
-| Several unanchored lines exist on either side | They remain one-sided rather than being paired speculatively. |
-| Changed rows are at most four lines apart on either side | They remain in one raw hunk. |
-| Separate raw hunks have overlapping context windows | They merge into one rendered region without duplicate line numbers. |
+| A line adds a token while keeping unchanged tokens | Old and new lines can share a row; only the side with the novel span is marked novel. |
+| Multiple unchanged spans on one line map to the same opposite line | De-duplicated 1-to-1 relation still forms an anchor. |
+| One line maps to multiple opposite lines | No unchanged anchor is asserted. |
+| Unchanged relations cross | Later non-increasing coordinates are dropped instead of reordering lines. |
+| Completely empty lines immediately precede matching syntax | Paired backward as stable context. |
+| A gap has 1 unanchored line on each side | Compacted into a single paired row. |
+| A gap has >1 unanchored lines on either side | Kept as separate one-sided rows. |
+| Changed rows are ≤ 4 lines apart on either side | Stay in the same raw hunk. |
+| Separate raw hunks have overlapping or touching context windows | Merged into one rendered hunk without duplicate line numbers. |
+
+---
 
 ## Deliberate Limitations
 
-The package intentionally does not:
+`ast_hunks` intentionally does **not**:
 
-- Run a textual LCS or similarity matcher to invent additional line correspondences.
-- Treat a paired display row as proof of unchanged text.
-- Choose among ambiguous many-to-many unchanged relations.
-- Preserve crossing or repeated coordinates at the cost of monotonic output.
-- Pair larger replacement blocks line by line without AST evidence.
-- Treat whitespace-only lines as exactly empty when matching preceding blanks.
-- Make the four-line raw-hunk threshold depend on the caller's context setting.
-- Validate spans, choose fallback policy, or translate local indexes back to whole-file coordinates.
+- Run textual LCS or line similarity matching to invent line correspondences.
+- Treat a paired row as proof of equal text.
+- Disambiguate many-to-many unchanged relations by guessing.
+- Preserve crossing or duplicate coordinates at the expense of monotonic display order.
+- Pair multi-line replacement blocks without AST evidence.
+- Treat whitespace-only lines as empty when pairing leading blank lines.
+- Scale the 4-line raw-hunk threshold with `context_lines`.
+- Validate out-of-bounds spans, select fallback policy, or convert local indexes back to file-wide coordinates.
 
-The central invariant is that every source line kept in a two-sided semantic anchor has an unambiguous, increasing identity story. Everything else may still be displayed, but only with the weaker status of visual alignment or a one-sided row.
+> **Central invariant:** Every two-sided semantic anchor has an unambiguous, strictly increasing identity story. Everything else remains visible, but only with the weaker status of visual compaction or a one-sided row.

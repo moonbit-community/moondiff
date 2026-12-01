@@ -1,3 +1,6 @@
+// Canonical GitHub PR/commit URL parser and normalizer shared by the Firefox
+// content script and background event page. Strips queries/hashes and
+// lowercases owner, repo, and SHA segments so aliases map to one canonical path.
 (function installMoondiffTarget(root) {
   "use strict";
 

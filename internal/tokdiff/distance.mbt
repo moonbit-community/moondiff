@@ -1,7 +1,6 @@
-// Weighted token alignment: all-integer Wagner-Fischer scoring (weights x20,
-// similarity in permille, stored backpointers) so results are bit-identical
-// on every backend. Design and thresholds hardened through adversarial
-// review; see README.
+// Weighted token alignment using all-integer Wagner-Fischer scoring (weights
+// scaled by 20, similarity in permille, stored backpointers) so results are
+// bit-identical across every compilation target.
 
 ///|
 /// Same-kind substitution at 1.5x the mean token weight: cheaper than

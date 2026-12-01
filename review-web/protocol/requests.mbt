@@ -144,6 +144,7 @@ pub(all) struct CommentDelete {
 }
 
 ///|
+/// All 23 authenticated GitHub RPC operations supported by `POST /api/rpc`.
 #derive(Eq, FromJson(style="legacy"), ToJson(style="legacy"))
 pub(all) enum GitHubRequest {
   ViewerPullsGet(ViewerPullsGet)
@@ -172,6 +173,7 @@ pub(all) enum GitHubRequest {
 }
 
 ///|
+/// Versioned RPC v2 envelope (`v == 2`) sent to `POST /api/rpc`.
 #derive(Eq, FromJson, ToJson)
 pub(all) struct RpcRequest {
   v : Int32

@@ -1,4 +1,5 @@
 ///|
+/// Structured error returned inside `Response::Failure`.
 #derive(Eq, FromJson, ToJson)
 pub(all) struct ApiError {
   status : Int32
@@ -7,6 +8,7 @@ pub(all) struct ApiError {
 }
 
 ///|
+/// Top-level JSON envelope returned by all Moondiff Review HTTP API endpoints.
 #derive(Eq, FromJson(style="legacy"), ToJson(style="legacy"))
 pub(all) enum Response[T] {
   Success(value~ : T)
@@ -14,6 +16,7 @@ pub(all) enum Response[T] {
 }
 
 ///|
+/// Typed success payload returned by `POST /api/rpc`.
 #derive(Eq, FromJson(style="legacy"), ToJson(style="legacy"))
 pub(all) enum RpcValue {
   ViewerPulls(ApiViewerPulls)
@@ -39,6 +42,8 @@ pub(all) enum RpcValue {
 }
 
 ///|
+/// Base64-encoded file contents returned by `ContentGet`, together with the
+/// declared byte length and MIME content type.
 #derive(Eq, FromJson, ToJson)
 pub(all) struct ApiSource {
   base64 : String
@@ -47,6 +52,7 @@ pub(all) struct ApiSource {
 }
 
 ///|
+/// Decode `base64` and verify that its byte length matches `size`.
 pub fn ApiSource::decode(self : ApiSource) -> Bytes raise {
   let bytes = @base64.decode(self.base64)
   guard self.size >= 0 && bytes.length() == self.size else {

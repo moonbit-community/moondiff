@@ -215,8 +215,7 @@ fn make_plain_diff_line(index : Int32, text : String) -> DiffLine {
 
 ///|
 /// Calculate semantic row pairing and intraline segments for one replacement
-/// block. This is the renderer-neutral counterpart of the former HTML
-/// `prepare_replacement` helper.
+/// block in a renderer-neutral form.
 fn semantic_change_rows(
   old_lines : ArrayView[ComparableLine],
   new_lines : ArrayView[ComparableLine],

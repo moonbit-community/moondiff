@@ -1,4 +1,5 @@
 ///|
+/// Validated runtime configuration loaded from process environment variables.
 pub(all) struct Config {
   listen : String
   public_url : String
@@ -92,6 +93,11 @@ fn root_url(value : String, local_only~ : Bool = false) -> String raise {
 }
 
 ///|
+/// Load and validate server configuration from environment variables.
+///
+/// Fails fast when required secrets/GitHub settings are missing, when
+/// `MOONDIFF_TOKEN_KEY` does not decode to 64 bytes, or when non-loopback HTTP
+/// URLs are supplied.
 pub fn Config::load() -> Config raise {
   let public_url = root_url(
     setting("MOONDIFF_PUBLIC_URL", "http://localhost:4173"),

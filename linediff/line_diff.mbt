@@ -189,11 +189,14 @@ fn line_diff_with_budget(
 }
 
 ///|
-/// Calculate a Patience line diff without lexing or semantic cleanup. Equal-
-/// width replacement blocks receive bounded whitespace-word refinement under
-/// a limit of 16,384 UTF-16 code units per side and shared document limits of
-/// 1,048,576 attempted code units and 65,536 diff tokens. Rejected refinements
-/// keep their plain line structure. A negative `context` is treated as zero.
+/// Compute a renderer-neutral Patience line diff without lexing or semantic
+/// cleanup.
+///
+/// Equal-width replacement blocks receive bounded whitespace-word intraline
+/// refinement (at most 16,384 UTF-16 code units per side, and shared document
+/// budgets of 1,048,576 attempted code units and 65,536 diff tokens). Lines
+/// exceeding a bound keep their plain line representation. A negative `context`
+/// is clamped to `0`.
 pub fn line_diff(
   old~ : ArrayView[String],
   new~ : ArrayView[String],

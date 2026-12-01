@@ -1,91 +1,76 @@
-# Moondiff redirect extension for Firefox
+# Moondiff Redirect Extension for Firefox
 
-This desktop Firefox 140+ extension adds a black **Open in Moondiff** button to
-GitHub commit and pull-request pages. A trusted mouse or keyboard activation
-opens the corresponding canonical path in a configured self-hosted
-[Moondiff Review](../../review-web/README.md). The extension contains no
-review UI, GitHub API client, OAuth flow, credentials, or telemetry.
+A minimal Manifest V3 extension for desktop **Firefox 140+** that adds a floating black **Open in Moondiff** button to GitHub commit and pull-request pages. A trusted mouse or keyboard activation opens the matching canonical path in your self-hosted [Moondiff Review](../../review-web/README.md).
 
-## Build and temporarily install
+The extension contains **no** review UI, GitHub API client, OAuth flow, credentials, or telemetry.
 
-Install the locked development dependencies, then build from the repository
-root:
+---
+
+## Build & Temporary Install
+
+Install the locked Node dependencies and build from the repository root:
 
 ```sh
 npm --prefix review-web ci
 MOONDIFF_REVIEW_URL=https://diff.example npm run build:extension:firefox
 ```
 
-Development builds also accept a loopback URL such as
-`MOONDIFF_REVIEW_URL=http://localhost:4173`. Subpaths, query strings,
-fragments, credentials, and nonlocal HTTP are rejected.
+Development builds also accept loopback HTTP origins such as `http://localhost:4173`. Non-root subpaths, non-empty query strings or fragments, credentials, and non-loopback HTTP are rejected (inputs are parsed with `URL()` and normalized to `origin + "/"`).
 
-To load the unpacked build in desktop Firefox:
+### Load in desktop Firefox
 
 1. Open `about:debugging#/runtime/this-firefox`.
-2. Select **Load Temporary Add-on…**.
-3. Select `extension/firefox/dist/manifest.json`.
-4. Open a GitHub PR or commit page and verify that navigation alone does not
-   open a review app tab.
-5. Activate **Open in Moondiff** with the mouse and keyboard, and verify that it
-   opens the matching path at the configured review app.
+2. Select **Load Temporary Add-on…** and pick `extension/firefox/dist/manifest.json`.
+3. Open any GitHub PR or commit page and verify that navigation alone does not open a review tab.
+4. Activate **Open in Moondiff** via mouse or keyboard and confirm it opens the canonical path at your review app.
 
-Temporary add-ons are removed when Firefox exits. The build uses a Manifest V3
-event page whose classic scripts load in this order: `config.js`, `target.js`,
-and `background.js`. Runtime code uses Firefox's native `browser.*` Promise API.
+Temporary add-ons are removed when Firefox closes. The generated Manifest V3 event page loads classic scripts in order (`config.js`, `target.js`, `background.js`) and calls Firefox's native `browser.*` Promise API.
 
-## Build the AMO ZIP
+---
+
+## Packaging for AMO
+
+From the repository root:
 
 ```sh
 MOONDIFF_REVIEW_URL=https://diff.example npm run package:extension:firefox
 ```
 
-Packaging rebuilds in AMO mode, rejects loopback HTTP, runs
-`web-ext lint --warnings-as-errors`, and then runs `web-ext build`. The resulting
-upload archive is
-`extension/firefox/artifacts/moondiff-firefox-0.1.0.zip`. Update
-`scripts/version.mjs` for a later Firefox release.
+Packaging rebuilds in `amo` mode (rejecting loopback HTTP), runs `web-ext lint --warnings-as-errors`, and creates `extension/firefox/artifacts/moondiff-firefox-<version>.zip` (currently `0.1.0`; update `extension/firefox/scripts/version.mjs` for new releases).
 
-`web-ext` currently reports a known Android-142 compatibility false positive
-for a desktop-only Firefox-140 manifest that omits `gecko_android`
-([mozilla/web-ext#3561](https://github.com/mozilla/web-ext/issues/3561)). The
-wrapper permits only that exact warning under those exact manifest conditions;
-every other warning remains an error. This avoids falsely advertising Android
-support merely to silence the linter.
+- **Desktop-only lint note:** `web-ext` currently emits a known Android-142 compatibility false positive for desktop-only Firefox 140+ manifests that omit `gecko_android` ([mozilla/web-ext#3561](https://github.com/mozilla/web-ext/issues/3561)). The lint wrapper (`scripts/lint.mjs`) allows *only* that exact warning under those exact manifest conditions; all other warnings remain fatal errors.
+- **Manual upload & signing:** This repository contains no Mozilla API credentials, store automation, or signing keys. Upload the ZIP manually to addons.mozilla.org; permanent installation in release Firefox requires Mozilla signing.
 
-The ZIP is intended for manual upload to addons.mozilla.org. This repository
-does not sign or publish it and contains no Mozilla API credentials, store
-listing automation, or signing keys. A permanent installation in release
-Firefox requires Mozilla signing.
+---
 
-## Data collection declaration
+## Data Collection Declaration
 
-The manifest declares required `browsingActivity` data collection. Only after a
-user activates the button, the extension sends the repository owner/name and
-either a pull-request number or commit SHA as part of the URL opened at the
-configured review app. This is needed to select the requested change.
+The manifest declares required `browsingActivity` data collection (see Mozilla's [built-in data consent categories](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/)):
 
-The extension does not transmit GitHub page content, authentication data,
-cookies, comments, drafts, telemetry, click statistics, or general browsing
-history. It only runs its content script on `https://github.com/*`; permissions
-are limited to `storage` and the configured review app origin. See Mozilla's
-[built-in data consent categories](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/).
+- **What is sent:** Only after the user activates the button, the extension navigates to a URL at the configured review app containing the repository `owner/repo` and the PR number or commit SHA.
+- **What is never sent:** GitHub page content, cookies, credentials, comments, drafts, telemetry, click analytics, or general browsing history.
+- **Permissions:** Content script limited to `https://github.com/*`; permissions limited to `storage` and the configured review app origin.
 
-## Navigation and tab reuse
+---
 
-GitHub initial loads and SPA transitions update the button without opening or
-activating a destination. PR home, files, and commit-list pages share one
-canonical PR path. GitHub `changes/sha` and `commits/sha` aliases share a pull
-commit path; standalone commits use a commit path. Casing, query parameters, and
-comment anchors do not create duplicates.
+## Supported URLs & Tab Reuse
 
-Mappings are keyed by source GitHub tab and canonical change path in
-`browser.storage.session`, so they survive event-page suspension. Concurrent
-requests share one open operation. An existing destination is activated only if
-it still has the expected origin and path; a closed or navigated destination is
-forgotten, and existing page content is never replaced.
+| GitHub Page | Canonical Moondiff Review Path |
+| --- | --- |
+| `/owner/repo/pull/<n>` (home), `/files`, `/commits` | `/owner/repo/pull/<n>` |
+| `/owner/repo/pull/<n>/commits/<sha>` or `/changes/<sha>` | `/owner/repo/pull/<n>/commits/<sha>` |
+| `/owner/repo/commit/<sha>` | `/owner/repo/commit/<sha>` |
+
+- Initial loads and GitHub SPA transitions update the button without opening or activating review tabs.
+- Repository/SHA casing, query strings, and comment anchors are normalized away.
+- Mappings are keyed by `(source GitHub tab, canonical path)` in `browser.storage.session` so they survive event-page suspension.
+- Concurrent requests share one open operation. Existing tabs are activated only when they still match the expected origin and path; closed or navigated tabs are forgotten, and page content is never overwritten.
+
+---
 
 ## Tests
+
+From the repository root:
 
 ```sh
 cd review-web && npx playwright install firefox && cd ..
@@ -93,9 +78,5 @@ npm run test:extension:firefox
 MOONDIFF_REVIEW_URL=https://diff.example npm run lint:extension:firefox
 ```
 
-Node tests cover URL parsing, message validation and Promise responses,
-concurrent opens, tab reuse and cleanup, event-page restart, the generated
-manifest, strict production URL validation, AMO linting, and ZIP
-location. Playwright runs the content script in Firefox and covers button
-display, SPA transitions, redraws, trusted mouse and keyboard input, pending
-request disabling, and failure retry.
+- **Unit tests (`tests/extension.test.mjs`, `tests/dockerignore.test.mjs`):** URL parsing, message validation and Promise responses, concurrent opens, tab reuse/cleanup, event-page restart, manifest generation, strict production URL checks, AMO linting, and ZIP output location.
+- **Browser tests (`tests/navigation.spec.mjs`):** Runs the content script in Firefox via Playwright to test button display, SPA transitions, redraws, trusted mouse/keyboard activation, pending request disabling, and failure retries.
