@@ -1,112 +1,72 @@
-# Snapshot loading and prefetch
+# Snapshot Loading, Caching & Prefetch
 
-Auth status and device commands accept an optional `finished` notification. It is
-queued once after the business result, including on failure; cancellation queues
-only completion. Recovery bookkeeping must use this notification rather than
-counting business results. Commands without a completion hook retain multiple
-result delivery, such as a cached snapshot followed by its validation result.
-Starting a newer identity check or accepting a valid
-device response immediately aborts and settles superseded status requests, even
-if their network responses never arrive. Late responses cannot restore old auth
-or CSRF state.
+`internal/github_client` owns frontend transport coordination, auth/session sequencing, immutable caching, PR snapshot loading, source scheduling, and homepage prefetching.
 
-Snapshots and immutable source payloads share a 32 MiB session-memory LRU.
-Metadata has a separate key, so refreshing metadata cannot replace a complete
-snapshot. Complete snapshots have no hard expiry. Thirty seconds is the minimum
-background revalidation interval; an absent update hint means unknown, and a
-changed known hint requests revalidation without deleting readable content.
-Every actual PR visit independently confirms metadata before enabling writes.
+---
 
-The application also retains the two most recent non-current `ChangeView` pages,
-including source, diff and highlight results, scoped to account, route and exact
-version. Pages above 4 MiB of source fall back to lightweight restoration. Drafts
-retain lightweight metadata for their original version even after a parsed page
-is evicted. No DOM, editor, renderer or request object is retained. Restoration
-resumes missing source reads, preserves folding and position, and shows cached
-content while metadata confirmation runs.
+## 1. Auth & Request Lifecycle Guarantees
 
-Same-version confirmation refreshes title, URL and statistics without replacing
-file caches or original draft anchors. A changed version prepares its snapshot
-and first target file while the previous page remains usable. Immediately before
-installation, the application checks again for drafts, comment writes, Viewed
-writes, merging and identity checks. A blocked replacement keeps the previous
-version and offers retry after the draft or write is finished. Validation or
-source-preparation errors also preserve readable content and disable writes.
+- **Guaranteed completion hooks:** Auth status and device commands accept an optional `finished` callback, queued **once** after the business result (including failures); cancellation queues only `finished`. Recovery bookkeeping must track `finished`, never business-result counts. Commands without `finished` can still emit multiple results (e.g., cached snapshot followed by fresh validation).
+- **Immediate supersession:** Starting a newer identity check or accepting a valid device response immediately aborts and settles superseded status requests—even if their HTTP responses never arrive—so late responses can never restore old auth or CSRF state.
 
-`snapshot_loader.mbt` uses `PullSnapshotGet` for a signed-in cold load without a
-reusable task or cache. The shared protocol owns `ApiPullSnapshot` and
-`ApiPullSnapshotResult`: `Complete(snapshot)` or `MetadataOnly(metadata)`.
-The backend aggregates at most 300 files and an 8 MiB encoded response. Larger
-results use the existing frontend pagination, with the existing interval selector
-above GitHub's 3,000-file limit. Anonymous reads retain direct public GitHub
-transport.
+---
 
-The aggregate and foreground fallback overlap the fixed-SHA comparison with the
-sequential file-page chain, using at most two upstream reads. An independent
-metadata read starts only after both complete. Version drift rebuilds at most
-once per loader. The backend's process-wide 64 MiB LRU isolates entries by session
-and auth epoch; even a cache hit reads fresh metadata before returning a version.
-No SQLite changes are needed; deploy frontend and backend together.
+## 2. Caching & Version Validation
 
-`shared_reads.mbt` shares in-flight reads by resource, stage and session epoch.
-Validation uses unique keys in both authenticated and public transports.
-Foreground visits attach and promote before releasing homepage subscriptions,
-including starting a pending file chain alongside an in-flight comparison.
-Task IDs and session epochs own background results; route generations own page
-results. Fixed-SHA content keys include the actual repository and exact path.
-Source concurrency is four, prioritizing changed `pkg.generated.mbti` files,
-the first displayed file, replacement targets and explicitly selected files over
-queued default expansions. Interfaces lead the diff list in their original order,
-including renames matching either path. Anonymous initial expansion shares a
-twenty-file budget between interfaces and other MoonBit files, requesting at most
-forty source sides. Confirmed signed-in visits expand every interface; other
-MoonBit files use the remaining slots. Restored and manually changed folding is
-preserved when signing in.
+### Two-tier session-memory caches
 
-Rate limits pause both source schedulers and settle queued reads as paused,
-without timers or a rate-limit retry button. In-flight successes remain readable.
-Anonymous visitors are offered the existing GitHub sign-in flow; successful
-sign-in resumes missing sources after PR version validation (or immediately for
-fixed revisions). A changed PR uses the guarded snapshot replacement flow.
-Authenticated limits ask the visitor to refresh later. Scroll, file selection,
-and visibility changes cannot bypass a pause. Rate-limit results retain their
-dispatch identity so late anonymous responses cannot pause signed-in loading.
+| Cache | Capacity / Scope | What It Stores | Validation & Eviction |
+| --- | --- | --- | --- |
+| **Shared payload LRU** | **32 MiB** (session memory) | Complete PR snapshots and immutable full-SHA source payloads. Metadata uses a separate key so metadata refreshes never overwrite a complete snapshot. | Complete snapshots have no hard expiry; **30 s** minimum background revalidation interval. Every actual PR visit independently validates metadata before enabling writes. |
+| **Recent parsed pages** | **2** most recent non-current `ChangeView` pages (≤ **4 MiB** source each) | Source, diff, and highlight results scoped by `(account, route, exact version)`. | Larger pages fall back to lightweight restoration. No DOM, editor, renderer, or request objects are retained. Drafts keep lightweight metadata for their original version even after eviction. |
 
-After the homepage commits, a 250 ms timer selects at most five distinct PRs from
-the current tab. At most two get a complete snapshot and first-file source pair;
-the rest get metadata only. Snapshots of up to 300 files include PR #123-sized
-changes. Each completed snapshot immediately warms its source pair before the
-next candidate, choosing the first changed interface when present and honoring
-merge-base, fork and renamed paths. A stable hover or keyboard focus of 100 ms
-moves an eligible candidate forward within the same budget. Metadata acquired
-within thirty seconds can start pinned compare/files
-directly; the final independent PR validation still runs.
+### Safe snapshot replacement
 
-Background upstream concurrency is one. Only a visible, authenticated homepage
-with a user ID starts prefetch. Leaving home or hiding the page cancels remaining
-background subscriptions; completed cache data and promoted foreground reads
-survive. Resuming waits for commit and the 250 ms delay again. Rate limits stop
-the round; errors remain suppressed until candidates or list revision change.
-Sign-out, reauthorization, account changes and authentication invalidation clear
-private caches, saved pages, drafts and tasks according to existing identity rules.
-Identity checking pauses private cache adoption and writes.
+- **Same version:** Refreshes title, URL, and stats in place without dropping file caches or draft anchors.
+- **Changed version:** Prepares the new snapshot and first target file while keeping the current page readable. Immediately before swapping, rechecks for open drafts, comment writes, Viewed writes, merges, and active identity checks; if blocked, keeps the old version and offers retry once the operation finishes. Validation or source errors keep readable content and disable writes.
 
-Diagnostics use an optional `globalThis.__moondiffMetrics` sink:
+---
 
-- `timings.click_to_diff`, `click_to_diff_cold`, `click_to_diff_prefetch` and
-  `back_restore` contain samples and P50/P95 in milliseconds.
-- `prefetch` reports payload bytes, visits, hits and hit rate.
-- `counters` reports request/response bytes, snapshot/metadata/source hits,
-  `page_cache_hits`, joins, evictions and promoted tasks.
+## 3. Signed-In `PullSnapshotGet` & Shared In-Flight Reads
 
-`prefetch.spec.mjs` reports navigation metrics. `responsiveness.spec.mjs` holds
-metadata and new-version source responses to verify restoration and replacement.
-`responsiveness.stress.mjs` reports cold, five-minute repeat and history P50/P95,
-requests, response bytes, hit rates and computation counts over eight rounds.
-It models 25 ms browser round-trip plus 25 ms per upstream stage. Set
-`MOONDIFF_BASELINE_JS` to a release frontend bundle from a separate baseline
-checkout to interleave both builds. These are reproducible fixture measurements,
-not production network estimates.
+- **`snapshot_loader.mbt`:** Signed-in cold PR loads without a reusable task/cache call `PullSnapshotGet` (`Complete(ApiPullSnapshot)` up to **300 files** / **8 MiB** encoded, or `MetadataOnly(ApiPull)` falling back to frontend pagination; PRs above GitHub's 3,000-file limit use the interval selector). Anonymous loads continue using direct public GitHub REST transport.
+- **Bounded overlap & validation:** Both backend aggregate and foreground fallback overlap the fixed-SHA comparison with sequential file pagination (at most **2** upstream reads), followed by an independent metadata check after both finish and at most **1** rebuild on drift. The backend's process-wide **64 MiB LRU** is isolated by session and auth epoch and still validates fresh metadata on hits.
+- **`shared_reads.mbt`:** Deduplicates in-flight reads by `(resource, stage, session epoch)` (validation uses unique keys). Foreground visits attach and promote running background tasks before releasing homepage subscriptions. Fixed-SHA content keys include actual repository and exact path.
+
+---
+
+## 4. Source Scheduling & Rate-Limit Handling
+
+- **Concurrency & priority:** At most **4** concurrent source sides. Priority order: changed `pkg.generated.mbti` interfaces → first displayed file / replacement target / explicitly selected file → default expansions. Changed interfaces lead the file list in their original order (including renames matching either path).
+- **Initial expansion budget (20 files):**
+  - **Anonymous visits:** Share a 20-file cap across interfaces and other MoonBit files (≤ 40 source sides).
+  - **Confirmed signed-in visits:** Expand *all* changed interfaces, with remaining slots of the 20-file budget going to other MoonBit files. Signing in preserves restored or manually toggled folding.
+- **Rate-limit pause:** Hitting a rate limit pauses both source schedulers and settles queued reads as paused (no retry button or automatic timer); in-flight successes stay readable, and scrolling/selection/visibility changes cannot bypass the pause.
+  - Anonymous visitors are prompted to sign in; signing in resumes missing sources after PR validation (or immediately for fixed revisions).
+  - Authenticated visitors are asked to refresh later.
+  - Rate-limit results carry dispatch identity so late anonymous errors cannot pause signed-in loading.
+
+---
+
+## 5. Homepage Prefetch
+
+- **Trigger & budget:** Starts **250 ms** after homepage commit (only when visible and authenticated with a resolved user ID), selecting up to **5** distinct PRs from the active tab:
+  - Up to **2** receive a complete snapshot (≤ 300 files) plus the first target file's source pair (preferring the first changed interface, respecting merge base, forks, and renames) immediately before moving to the next candidate.
+  - The remaining candidates fetch metadata only.
+  - A **100 ms** stable hover or keyboard focus promotes an eligible candidate within the same budget; metadata fetched within 30 s can start pinned compare/files directly while still running final validation.
+- **Politeness & cleanup:** Background upstream concurrency is **1**. Leaving home or hiding the page cancels remaining background subscriptions while preserving completed cache entries and promoted foreground reads; returning waits for commit + 250 ms again. Rate limits stop the round; sign-out, reauth, account switches, and auth invalidation clear private caches, saved pages, and tasks (drafts are retained across auth expiry and same-account reauth, and cleared only on explicit sign-out or a confirmed account switch).
+
+---
+
+## 6. Metrics & Verification
+
+When a browser test installs `globalThis.__moondiffMetrics`, diagnostics record:
+
+- `timings`: `click_to_diff`, `click_to_diff_cold`, `click_to_diff_prefetch`, `back_restore` (samples + P50/P95 ms).
+- `prefetch`: payload bytes, visits, hits, hit rate.
+- `counters`: request/response bytes, snapshot/metadata/source hits, `page_cache_hits`, joins, evictions, promoted tasks.
+
+Key suites: `prefetch.spec.mjs`, `responsiveness.spec.mjs`, and `responsiveness.stress.mjs` (models 25 ms browser RTT + 25 ms per upstream stage across 8 rounds; set `MOONDIFF_BASELINE_JS` to interleave a baseline release bundle):
 
 ```sh
 moon -C review-web/frontend test --target js

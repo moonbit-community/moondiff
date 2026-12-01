@@ -1,4 +1,6 @@
 ///|
+/// GitHub pull-request file Viewed state (`Dismissed` means the file changed
+/// after it was marked Viewed).
 #derive(Eq, FromJson(style="legacy"), ToJson(style="legacy"))
 pub(all) enum FileViewedState {
   Viewed
@@ -7,6 +9,7 @@ pub(all) enum FileViewedState {
 }
 
 ///|
+/// Read all file Viewed states for a pull request.
 #derive(Eq, FromJson, ToJson)
 pub(all) struct PullViewedGet {
   owner : String
@@ -15,6 +18,7 @@ pub(all) struct PullViewedGet {
 }
 
 ///|
+/// Mark or unmark a file as Viewed against the PR's expected base/head SHAs.
 #derive(Eq, FromJson, ToJson)
 pub(all) struct PullFileViewedSet {
   owner : String

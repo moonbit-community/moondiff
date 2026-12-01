@@ -1,3 +1,6 @@
+// Canonical GitHub PR/commit URL parser and normalizer shared by the Chrome
+// content script and service worker. Strips queries/hashes and lowercases
+// owner, repo, and SHA segments so aliases map to one canonical review path.
 (function installMoondiffTarget(root) {
   "use strict";
 

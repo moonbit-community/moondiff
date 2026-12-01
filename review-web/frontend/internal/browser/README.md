@@ -1,33 +1,23 @@
-# Browser host bindings
+# Browser Host Bindings
 
-Frontend policy, algorithms and interaction state are written in MoonBit. This
-package supplies the missing host primitives and small MoonBit conveniences over
-Rabbita 0.16.5's public DOM APIs. It does not import the application, rendering or
-view packages.
+All frontend business policy, diff algorithms, and interaction state live in pure MoonBit. `internal/browser` is the **sole production package** containing `extern "js"` declarations: it supplies the small set of browser host primitives not covered by Rabbita's public DOM APIs (currently `moonbit-community/rabbita@0.17.2`).
 
-JavaScript performs individual host operations:
+This package has **no** dependency on `application`, `rendering`, or `view`.
 
-- DOM focus availability, URL resolution, CSS numeric conversion, textarea
-  selection and synthetic mouse events.
-- Browser Date parsing, clock access, UTC/Intl formatting and cryptographic UUIDs.
-  These retain browser parsing, timezone and locale behavior.
-- Session-storage access, with native exceptions translated into checked MoonBit
-  errors before the application processes or validates records.
-- Fetch, response metadata, stream reads, AbortController and Promise callbacks.
-  Request policy, byte budgets, accumulation, encoding, timeout handling and
-  response classification belong to the MoonBit GitHub client.
+---
 
-`property`, `set_property` and `event_property` are direct property-access helpers
-for DOM fields absent from Rabbita. They do not run scripts or own business state.
-`subscribe` adapts native Promise completion to the existing callback contracts;
-its rejection handler also receives exceptions from a success callback.
+## What JavaScript Handles Here
 
-Layout and editor state are owned by the rendering coordinator. Optional scalar
-snapshots are written to the existing `__moondiffMetrics` sink only when a browser
-test installs it. Tests use these snapshots to check idle frames, pending work,
-record counts and listener cleanup. Snapshots never retain DOM nodes or callbacks.
-Node fixture-file reads and DOM cloning remain test-only host bindings outside
-this package. The clone binding lives in `view/html_fixture_wbtest.mbt`.
+| Category | Host Primitives | Boundary Rule |
+| --- | --- | --- |
+| **DOM & Events** | Focusability checks, URL resolution, CSS numeric parsing, textarea selection, synthetic mouse events, and direct property helpers (`property`, `set_property`, `event_property`). | Thin wrappers only; never execute arbitrary scripts or hold business state. |
+| **Time & IDs** | Browser `Date` parsing, clock reads, UTC/`Intl` formatting, and cryptographic UUIDs. | Preserves native browser timezone, locale, and RNG behavior. |
+| **Session Storage** | `sessionStorage` reads/writes with native JS exceptions converted into checked MoonBit errors. | Record encoding, validation, and policy stay in MoonBit. |
+| **Networking & Promises** | `fetch`, response headers/metadata, stream reads, `AbortController`, and `subscribe` (adapting native Promises to callbacks, routing success-callback throws to the rejection handler). | Byte budgets, accumulation, encoding, timeouts, and error classification belong to `internal/github_client`. |
 
-Inline JavaScript in production MoonBit files is confined to this package's host
-declarations. Other business packages have no `extern "js"` declarations.
+---
+
+## Test Metrics & Test-Only Bindings
+
+- **Diagnostics (`__moondiffMetrics`):** Layout and editor state are owned by `internal/rendering`. Optional scalar snapshots are written to `globalThis.__moondiffMetrics` *only* when a browser test installs it—never retaining DOM nodes or closures—to assert idle frames, pending work, record counts, and listener cleanup.
+- **Test-only FFI:** Node fixture-file reads and DOM cloning live outside this package (for example, DOM cloning lives in `internal/view/html_fixture_wbtest.mbt`). No other production frontend package contains `extern "js"` declarations.

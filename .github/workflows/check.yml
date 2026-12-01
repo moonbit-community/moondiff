@@ -49,8 +49,8 @@ jobs:
       
       - name: format diff
         run: |
-          node scripts/fmt.mjs
-          git diff --exit-code
+          moon fmt --check
+          moon -C review-web fmt --check
 
       - name: info check
         run: |

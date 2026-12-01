@@ -18,7 +18,8 @@ pub fn ListKind::from_node_kind(node_kind : @cst.NodeKind) -> Self {
 }
 
 ///|UUID(36f67f34-7466-4f61-8b3d-4216a8be8dee)
-pub type SyntaxId = UInt32 // must non-zero
+/// Non-zero unique identifier for a syntax node within one side of a diff.
+pub type SyntaxId = UInt32
 
 ///|UUID(d2ebef10-67f2-4bb6-ba40-9cb123ae7006)
 pub struct SyntaxInfo {
@@ -83,10 +84,11 @@ pub enum Syntax {
     kind~ : ListKind?,
     open_position~ : Array[SingleLineSpan],
     open_content~ : String,
-    children~ : Array[Syntax], // dont modify this
+    // Treat as immutable after construction.
+    children~ : Array[Syntax],
     close_position~ : Array[SingleLineSpan],
     close_content~ : String,
-    // number of all subnodes
+    // Total number of descendant nodes in this subtree.
     num_descendants~ : UInt32,
   )
 }

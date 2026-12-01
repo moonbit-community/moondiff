@@ -1,4 +1,6 @@
 ///|
+/// Normalized CI check status (aggregated with priority Failure > Pending >
+/// Success > Neutral).
 #derive(Eq, FromJson(style="legacy"), ToJson(style="legacy"))
 pub(all) enum ApiCiState {
   Success
@@ -8,6 +10,7 @@ pub(all) enum ApiCiState {
 }
 
 ///|
+/// Upstream GitHub API that produced an `ApiCiCheck` entry.
 #derive(Eq, FromJson(style="legacy"), ToJson(style="legacy"))
 pub(all) enum ApiCiSource {
   CheckRun
@@ -15,6 +18,7 @@ pub(all) enum ApiCiSource {
 }
 
 ///|
+/// One normalized Check Run or Commit Status reported for a PR head commit.
 #derive(Eq, FromJson, ToJson)
 pub(all) struct ApiCiCheck {
   name : String

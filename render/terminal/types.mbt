@@ -9,6 +9,10 @@ pub struct RenderOptions {
 }
 
 ///|
+/// Construct terminal rendering options.
+///
+/// `old_max_line` and `new_max_line` fix line-number column widths when
+/// rendering a single fragment or top-level section of a larger file.
 pub fn RenderOptions::new(
   use_color~ : Bool = false,
   old_max_line? : Int32,

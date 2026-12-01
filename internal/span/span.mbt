@@ -1,4 +1,5 @@
 ///|UUID(c6a0f8cd-be12-4d84-9af8-0d7654356da3)
+/// A half-open column span `[start_col, end_col)` on a single 1-based source line.
 #derive(Debug)
 pub(all) struct SingleLineSpan {
   line : Int32
@@ -7,6 +8,8 @@ pub(all) struct SingleLineSpan {
 }
 
 ///|UUID(3694ba0a-e674-4b26-8d99-bd54c2c546bd)
+/// Precomputed 1-based line-offset index for splitting multi-line parser
+/// locations into `SingleLineSpan` entries.
 pub struct LineWidths {
   contents : Array[Char]
   lines : Array[(Int32, Int32)]
@@ -18,7 +21,6 @@ pub impl Debug for LineWidths with fn to_repr(self) {
   for line in self.lines {
     views.push(self.contents[line.0:line.1])
   }
-  // CHECK: views.to_repr() compile fail
   Debug::to_repr(views)
 }
 
