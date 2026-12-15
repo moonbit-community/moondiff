@@ -304,7 +304,7 @@ pub async fn advance_device(
         DeviceRetry(_)
         | @common.RpcError(_, _, _)
         | @crypto.InvalidCiphertext
-        | @utf8.Malformed(_)
+        | @utf8.Malformed::_
         | @json.ParseError::_ as error => {
           guard app.device_current(session_id, id) is Some(current) else {
             return

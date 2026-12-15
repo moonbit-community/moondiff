@@ -102,7 +102,7 @@ fn PublicRead::read(
           (self.completed)(response.status(), text, rate_limited)
           self.finish()
         } catch {
-          @utf8.Malformed(_) =>
+          @utf8.Malformed::_ =>
             self.network_error(
               "The encoded data was not valid for encoding utf-8.",
             )

@@ -24,7 +24,7 @@ test "public source bytes stay lossless and default an empty content type" {
 ///|
 test "public metadata rejects malformed UTF-8 while source stays byte encoded" {
   try public_text(b"\xff", false, false, true, "") catch {
-    @utf8.Malformed(_) => ()
+    @utf8.Malformed::_ => ()
     _ => fail("expected malformed UTF-8")
   } noraise {
     _ => fail("expected failure")
