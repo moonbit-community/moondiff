@@ -22,13 +22,8 @@ test('MoonBit view components in Chromium', { timeout: 120_000 }, async t => {
     try { return [JSON.parse(line)]; } catch { return []; }
   }).find(value => Array.isArray(value.artifacts_path));
   assert.ok(report, `Missing MoonBit build report:\n${build.stdout}`);
-  const artifactIndex = report.artifacts_path.findIndex(path => path.endsWith('/view.whitebox_test.js'));
-  assert.notEqual(artifactIndex, -1, 'Missing MoonBit white-box test artifact');
-  const artifact = report.artifacts_path[artifactIndex];
-  // Moon reports the argument accepted by the driver beside its artifact path.
-  const filter = report.test_filter_args?.[artifactIndex];
-  assert.ok(typeof filter === 'string' && filter.length > 0, 'Missing MoonBit white-box test filter');
-  const legacyFilter = filter.startsWith('{') ? JSON.parse(filter) : null;
+  const artifact = report.artifacts_path.find(path => path.endsWith('/view.whitebox_test.js'));
+  assert.ok(artifact, 'Missing MoonBit white-box test artifact');
   const source = readFileSync(artifact, 'utf8');
   const info = JSON.parse(readFileSync(join(dirname(artifact), '__whitebox_test_info.json'), 'utf8'));
   const entries = Object.entries(info.tests).flatMap(([file, cases]) =>
@@ -46,10 +41,7 @@ test('MoonBit view components in Chromium', { timeout: 120_000 }, async t => {
         await page.route('**/*', route => route.abort());
         await page.setContent('<!doctype html><title>MoonBit view fixture</title>');
         const { file, index } = entry;
-        const end = index + 1;
-        const testFilter = legacyFilter
-          ? JSON.stringify({ ...legacyFilter, file_and_index: [[file, [{ start: index, end }]]] })
-          : `${file}:${index}-${end}`;
+        const testFilter = `${file}:${index}-${index + 1}`;
         await page.evaluate(testFilter => {
           // The generated MoonBit test driver expects argv and CommonJS exports.
           // Supply only those runner interfaces; window/document remain Chromium's.
@@ -62,17 +54,16 @@ test('MoonBit view components in Chromium', { timeout: 120_000 }, async t => {
           addEventListener('error', event => __moonbitViewResults.errors.push(event.message));
           addEventListener('unhandledrejection', event =>
             __moonbitViewResults.errors.push(String(event.reason)));
-          const log = console.log.bind(console);
-          let inResult = false;
-          console.log = (...args) => {
-            log(...args);
-            const line = args[0];
-            if (line === '----- BEGIN MOON TEST RESULT -----') inResult = true;
-            else if (line === '----- END MOON TEST RESULT -----') inResult = false;
-            else if (inResult) {
-              try { __moonbitViewResults.records.push(JSON.parse(line)); }
-              catch { __moonbitViewResults.errors.push(`Invalid MoonBit test result: ${line}`); }
-            }
+          // The MoonBit JS driver emits each typed event in one console.error call.
+          const logError = console.error.bind(console);
+          console.error = (...args) => {
+            logError(...args);
+            const block = args[0];
+            if (typeof block !== 'string') return;
+            const match = /^----- BEGIN MOON TEST RESULT -----\n([^\n]+)\n----- END MOON TEST RESULT -----$/.exec(block);
+            if (!match) return;
+            try { __moonbitViewResults.records.push(JSON.parse(match[1])); }
+            catch { __moonbitViewResults.errors.push(`Invalid MoonBit test result: ${block}`); }
           };
         }, testFilter);
         // Execute the compiler's unmodified artifact, including its white-box
@@ -81,10 +72,11 @@ test('MoonBit view components in Chromium', { timeout: 120_000 }, async t => {
         const { records, errors } = await page.evaluate(() => __moonbitViewResults);
         assert.deepEqual(errors, [], errors.join('\n'));
         assert.equal(records.length, 2, `Expected one start and one result:\n${JSON.stringify(records)}`);
-        assert.deepEqual(records[0], { type: 'start', file: entry.file, index: entry.index });
+        assert.deepEqual(records[0], { type: 'start', file, index, typed_results: true });
         assert.equal(records[1].type, 'result');
-        assert.equal(records[1].file, entry.file);
-        assert.equal(records[1].index, entry.index);
+        assert.equal(records[1].file, file);
+        assert.equal(records[1].index, index);
+        assert.equal(records[1].outcome, 'return', records[1].message || undefined);
         assert.equal(records[1].message, '', records[1].message);
       } finally {
         await page.close();
