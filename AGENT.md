@@ -1,6 +1,6 @@
 ## Project Rules
 
-- Do not modify the repository root `README.md` unless explicitly instructed by the user.
+- Do not modify the repository root `README.md`. If a change is strictly necessary, obtain the user's explicit permission before making it.
 
 ## Test
 

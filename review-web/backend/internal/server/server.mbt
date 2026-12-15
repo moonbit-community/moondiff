@@ -50,7 +50,7 @@ async fn[T : ToJson] respond_json(
 ///|
 fn request_json(bytes : Bytes) -> Json raise {
   @json.parse(@utf8.decode(bytes)) catch {
-    @utf8.Malformed(_) | @json.ParseError::_ =>
+    @utf8.Malformed::_ | @json.ParseError::_ =>
       raise @common.RpcError(400, "invalid_arguments", "Invalid JSON request.")
     error => raise error
   }
