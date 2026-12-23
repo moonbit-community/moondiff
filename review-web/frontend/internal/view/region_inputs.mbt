@@ -107,10 +107,10 @@ pub(all) struct TreeMetadata {
 }
 
 ///|
-pub struct TreeData {
-  priv metadata : Array[TreeMetadata]
-  priv rows : Array[FileTreeRow]
-  priv statuses : Array[String]
+struct TreeData {
+  metadata : Array[TreeMetadata]
+  rows : Array[FileTreeRow]
+  statuses : Array[String]
 }
 
 ///|
@@ -250,9 +250,9 @@ pub fn shell_input(model : Model) -> ShellInput {
 }
 
 ///|
-pub struct RegionProjection {
-  priv mut tree : TreeData?
-  priv mut overall : (Int32, Int32, TreeData, @comments.CommentGroup)?
+struct RegionProjection {
+  mut tree : TreeData?
+  mut overall : (Int32, Int32, TreeData, @comments.CommentGroup)?
 }
 
 ///|

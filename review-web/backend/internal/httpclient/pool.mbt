@@ -8,14 +8,14 @@ priv struct Connection {
 ///|
 /// A bounded HTTP/1.1 pool for one configured origin. Only User-Agent is
 /// persistent; credentials and body headers belong to individual requests.
-pub struct Pool {
-  priv origin : String
-  priv permits : @async.Semaphore
-  priv idle_ms : Int64
-  priv mut idle : Array[Connection]
-  priv mut connections : Array[Connection]
-  priv mut generation : Int64
-  priv mut closed : Bool
+struct Pool {
+  origin : String
+  permits : @async.Semaphore
+  idle_ms : Int64
+  mut idle : Array[Connection]
+  mut connections : Array[Connection]
+  mut generation : Int64
+  mut closed : Bool
 }
 
 ///|

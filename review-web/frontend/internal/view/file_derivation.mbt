@@ -6,12 +6,12 @@ priv struct CachedRows {
 
 ///|
 /// Derived data owned by one mount. No business state or cross-file references.
-pub struct FileDerivation {
-  priv mut source : ApiFile?
-  priv mut patch : @review.CanonicalPatch
-  priv rows : Map[String, CachedRows]
-  priv mut visibility : (FileState, ViewMode, DiffAlgorithm, Bool, Bool)?
-  priv mut projection : ReviewProjection
+struct FileDerivation {
+  mut source : ApiFile?
+  mut patch : @review.CanonicalPatch
+  rows : Map[String, CachedRows]
+  mut visibility : (FileState, ViewMode, DiffAlgorithm, Bool, Bool)?
+  mut projection : ReviewProjection
 }
 
 ///|

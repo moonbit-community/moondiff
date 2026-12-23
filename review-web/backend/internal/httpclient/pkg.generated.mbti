@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbit-community/moondiff-review-web-server/internal/httpclient"
 
 import {
@@ -11,9 +11,7 @@ import {
 pub suberror ResponseProtocolError
 
 // Types and methods
-pub struct Pool {
-  // private fields
-}
+type Pool
 pub fn Pool::Pool(String, Int32) -> Self
 pub fn Pool::close(Self) -> Unit
 pub async fn Pool::request(Self, String, @http.RequestMethod, Map[@http.CaseInsensitiveString, String], Bytes?, Int32, source? : Bool) -> (@http.ResponseHeader, Bytes)

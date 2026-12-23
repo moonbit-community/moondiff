@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbit-community/moondiff-review-web/internal/view"
 
 import {
@@ -56,9 +56,7 @@ pub(all) struct DisplayOptions {
   ignore_tests : Bool
 }
 
-pub struct FileDerivation {
-  // private fields
-}
+type FileDerivation
 pub fn FileDerivation::new() -> Self
 
 pub(all) struct FileInput {
@@ -138,9 +136,7 @@ pub(all) enum RegionInput {
 }
 pub fn RegionInput::draft_id(Self) -> String
 
-pub struct RegionProjection {
-  // private fields
-}
+type RegionProjection
 pub fn RegionProjection::inputs(Self, @application.Model) -> Array[(@application.Region, RegionInput)]
 pub fn RegionProjection::new() -> Self
 
@@ -182,9 +178,7 @@ pub(all) struct ToolbarInput {
   ignore_tests : Bool
 }
 
-pub struct TreeData {
-  // private fields
-}
+type TreeData
 pub impl Eq for TreeData
 
 #derive(Eq)
