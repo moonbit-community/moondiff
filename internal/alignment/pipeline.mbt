@@ -1,4 +1,21 @@
 ///|
+fn parse_source(source : String, name~ : String = "") -> @cst.ParseResult {
+  @cst.parse_structure(normalize_lone_cr(source), name~)
+}
+
+///|
+// The lexer rejects lone CR. Keep CRLF intact so source offsets stay valid.
+fn normalize_lone_cr(source : String) -> String {
+  if !source.contains_char('\r') {
+    return source
+  }
+  source
+  .split("\r\n")
+  .map(part => part.replace_all(old="\r", new="\n"))
+  .join("\r\n")
+}
+
+///|
 type DiffStatus = @model.DiffStatus
 
 ///|
@@ -198,8 +215,8 @@ fn calculate_diff_document_with_scope_limit(
   if old_source == new_source {
     return { document: whole_document(empty_document()), status: Identical, }
   }
-  let old_parse = @cst.parse_structure(old_source, name=old_name)
-  let new_parse = @cst.parse_structure(new_source, name=new_name)
+  let old_parse = parse_source(old_source, name=old_name)
+  let new_parse = parse_source(new_source, name=new_name)
   let old_reports = old_parse.diagnostics_view()
   let new_reports = new_parse.diagnostics_view()
   let parse_detail = parse_fallback_detail(old_reports, new_reports)

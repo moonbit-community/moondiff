@@ -42,7 +42,7 @@ fn edit_declaration_summary(edit : ImplEdit) -> String {
 
 ///|UUID(1bfc1fdd-7d6e-45d9-9a3d-12672bcd26bd)
 fn parse_units(source : String) -> Array[ImplUnit] {
-  let result = @cst.parse_structure(source)
+  let result = parse_source(source)
   if !result.diagnostics_view().is_empty() {
     panic()
   }

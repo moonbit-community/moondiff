@@ -404,13 +404,15 @@ test "new CST syntax kinds retain display atom categories" {
   )
   assert_true(atom_kind(syntax, "@pkg") == Some(Type))
   assert_true(atom_kind(syntax, "Type") == Some(Type))
-  let operator_keyword_source = "pub(readonly) fn extend(a : Bool, b : Bool) { a → b }"
+  let operator_keyword_source = "pub(readonly) fn implies(a : Bool, b : Bool) { a → b }"
   let operator_keyword_syntax = @elab.elab_cst(
     operator_keyword_source,
     only_item(operator_keyword_source),
   )
   assert_true(atom_kind(operator_keyword_syntax, "readonly") == Some(Keyword))
-  assert_true(atom_kind(operator_keyword_syntax, "extend") == Some(Keyword))
+  let extend_source = "pub extend Foo with Show::{output}"
+  let extend_syntax = @elab.elab_cst(extend_source, only_item(extend_source))
+  assert_true(atom_kind(extend_syntax, "extend") == Some(Keyword))
   assert_true(atom_kind(operator_keyword_syntax, "→") == Some(Keyword))
   let separator_source = "fn f() -> Unit { () }"
   let separator_syntax = @elab.elab_cst(
@@ -431,6 +433,8 @@ test "current parser CST additions elaborate source-faithfully" {
   let source =
     #|fn modern(value : Error) nocancel {
     #|  errdefer cleanup()
+    #|  #trace("entry")
+    #|  log(value)
     #|  match value {
     #|    &@pkg.T::_ => lexmatch "a" {
     #|      re"a" => 1
@@ -446,6 +450,7 @@ test "current parser CST additions elaborate source-faithfully" {
   for
     predicate in [
       fn(kind : @cst.NodeKind) { kind is Expr_ErrDefer },
+      fn(kind : @cst.NodeKind) { kind is Expr_Attributes },
       fn(kind : @cst.NodeKind) { kind is Pattern_ConstrAny },
       fn(kind : @cst.NodeKind) { kind is Pattern_ConstrUnknown },
       fn(kind : @cst.NodeKind) { kind is Expr_LexMatch },

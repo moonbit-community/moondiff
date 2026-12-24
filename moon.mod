@@ -1,12 +1,12 @@
 name = "moonbit-community/moondiff"
 
-version = "0.1.5"
+version = "0.1.6"
 
 import {
   "moonbit-community/prettyprinter@0.4.12",
   "moonbit-community/chalk@0.0.1",
-  "moonbitlang/lexer@0.4.5",
-  "moonbitlang/parser@0.4.8",
+  "moonbitlang/lexer@0.4.6",
+  "moonbitlang/parser@0.4.11",
 }
 
 readme = "README.md"
