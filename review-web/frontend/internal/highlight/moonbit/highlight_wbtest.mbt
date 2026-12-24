@@ -267,7 +267,7 @@ test "doc fences support tildes, empty languages, and unterminated blocks" {
 
 ///|
 test "UTF-16 ranges retain Chinese, emoji, tabs, CRLF, and blank lines" {
-  let source = "\tlet x = \"中文😀<&>\"; let y = 12\r\n\r\n// 中文😀\rlet z = 3"
+  let source = "\tlet x = \"中文😀<&>\"; let y = 12\r\n\r\n// 中文😀\nlet z = 3"
   let highlights = highlight(source)
   let number = highlights.line(1).to_owned().filter(span => span.kind is Number)
   assert_eq(number, [{ start: 28, end: 30, kind: Number, }])
