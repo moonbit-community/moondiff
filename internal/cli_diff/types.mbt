@@ -10,7 +10,8 @@ pub struct Options {
 
 ///|
 /// Construct safe CLI options, clamping a negative context radius to zero.
-pub fn Options::new(
+#alias(new, pending_deprecated="Use `Options(...)` instead")
+pub fn Options::Options(
   context_lines~ : Int32 = 3,
   graph_limit~ : UInt32 = 3_000_000,
   use_color~ : Bool = false,

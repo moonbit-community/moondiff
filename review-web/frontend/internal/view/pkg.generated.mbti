@@ -57,7 +57,8 @@ pub(all) struct DisplayOptions {
 }
 
 type FileDerivation
-pub fn FileDerivation::new() -> Self
+#alias(new, pending_deprecated)
+pub fn FileDerivation::FileDerivation() -> Self
 
 pub(all) struct FileInput {
   file : @change.FileState
@@ -137,8 +138,9 @@ pub(all) enum RegionInput {
 pub fn RegionInput::draft_id(Self) -> String
 
 type RegionProjection
+#alias(new, pending_deprecated)
+pub fn RegionProjection::RegionProjection() -> Self
 pub fn RegionProjection::inputs(Self, @application.Model) -> Array[(@application.Region, RegionInput)]
-pub fn RegionProjection::new() -> Self
 
 #derive(Eq)
 pub(all) struct ShellInput {

@@ -278,6 +278,8 @@ pub struct Session {
   deletion : CommentDeletion?
   // private fields
 }
+#alias(new, pending_deprecated)
+pub fn Session::Session(enabled? : Bool) -> Self
 pub fn Session::blocks_navigation(Self) -> Bool
 pub fn Session::comment_version(Self) -> Int32
 pub fn Session::comments(Self) -> CommentsStatus
@@ -287,7 +289,6 @@ pub fn Session::draft_visible(Self) -> Bool
 pub fn Session::export_navigation(Self) -> NavigationReview
 pub fn Session::file_comments(Self, String) -> CommentGroup
 pub fn Session::generation(Self) -> Int32
-pub fn Session::new(enabled? : Bool) -> Self
 pub fn Session::overall_comments(Self, ArrayView[String]) -> CommentGroup
 pub fn Session::permission_summary(Self) -> PermissionSummary
 pub fn Session::read_view(Self, path? : String, paths? : ArrayView[String], group? : CommentGroup) -> ReadView

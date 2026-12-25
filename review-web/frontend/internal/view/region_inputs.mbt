@@ -256,7 +256,8 @@ struct RegionProjection {
 }
 
 ///|
-pub fn RegionProjection::new() -> RegionProjection {
+#alias(new, pending_deprecated="Use `RegionProjection(...)` instead")
+pub fn RegionProjection::RegionProjection() -> RegionProjection {
   { tree: None, overall: None, }
 }
 

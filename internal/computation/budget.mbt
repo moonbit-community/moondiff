@@ -26,7 +26,8 @@ pub struct ScopeBudget {
 }
 
 ///|
-pub fn ScopeBudget::new(limit : UInt32) -> ScopeBudget {
+#alias(new, pending_deprecated="Use `ScopeBudget(...)` instead")
+pub fn ScopeBudget::ScopeBudget(limit : UInt32) -> ScopeBudget {
   { limit, remaining: Ref(limit), }
 }
 

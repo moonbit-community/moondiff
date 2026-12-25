@@ -91,7 +91,8 @@ pub struct SyntaxInfo {
   mut content_id : UInt32
   mut content_is_unique : Bool
 }
-pub fn SyntaxInfo::new() -> Self
+#alias(new, pending_deprecated)
+pub fn SyntaxInfo::SyntaxInfo() -> Self
 pub impl Default for SyntaxInfo
 
 // Type aliases

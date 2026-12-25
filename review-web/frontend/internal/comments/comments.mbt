@@ -82,7 +82,8 @@ pub struct Session {
 }
 
 ///|
-pub fn Session::new(enabled~ : Bool = false) -> Session {
+#alias(new, pending_deprecated="Use `Session(...)` instead")
+pub fn Session::Session(enabled~ : Bool = false) -> Session {
   {
     index: CommentIndex::new(),
     draft_sequence: 0,
