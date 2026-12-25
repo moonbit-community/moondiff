@@ -16,7 +16,8 @@ pub struct RenderOptions {
   old_max_line : Int32?
   new_max_line : Int32?
 }
-pub fn RenderOptions::new(use_color? : Bool, old_max_line? : Int32, new_max_line? : Int32) -> Self
+#alias(new, pending_deprecated)
+pub fn RenderOptions::RenderOptions(use_color? : Bool, old_max_line? : Int32, new_max_line? : Int32) -> Self
 pub impl Default for RenderOptions
 
 // Type aliases

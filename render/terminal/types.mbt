@@ -13,7 +13,8 @@ pub struct RenderOptions {
 ///
 /// `old_max_line` and `new_max_line` fix line-number column widths when
 /// rendering a single fragment or top-level section of a larger file.
-pub fn RenderOptions::new(
+#alias(new, pending_deprecated="Use `RenderOptions(...)` instead")
+pub fn RenderOptions::RenderOptions(
   use_color~ : Bool = false,
   old_max_line? : Int32,
   new_max_line? : Int32,

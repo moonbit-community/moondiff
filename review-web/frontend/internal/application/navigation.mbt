@@ -64,7 +64,8 @@ pub(all) struct ReadyPage {
 }
 
 ///|
-pub fn NavigationState::new() -> NavigationState {
+#alias(new, pending_deprecated="Use `NavigationState(...)` instead")
+pub fn NavigationState::NavigationState() -> NavigationState {
   {
     entry: { id: "initial", sequence: 0, path: "/", },
     pending: None,

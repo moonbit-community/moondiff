@@ -28,7 +28,8 @@ pub struct RefinementBudget {
 /// Construct a word-refinement budget. Callers normally use the defaults;
 /// smaller limits are accepted so internal tests can exercise exact budget
 /// boundaries without building large documents.
-pub fn RefinementBudget::new(
+#alias(new, pending_deprecated="Use `RefinementBudget(...)` instead")
+pub fn RefinementBudget::RefinementBudget(
   line_character_limit~ : UInt32 = DEFAULT_LINE_CHARACTER_LIMIT,
   character_limit~ : UInt32 = DEFAULT_DOCUMENT_CHARACTER_LIMIT,
   token_limit~ : UInt32 = DEFAULT_DOCUMENT_TOKEN_LIMIT,

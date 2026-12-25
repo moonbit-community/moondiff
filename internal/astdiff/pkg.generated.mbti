@@ -58,7 +58,8 @@ pub struct Vertex {
   lhs_parent_id : UInt32?
   rhs_parent_id : UInt32?
 }
-pub fn Vertex::new(lhs~ : @syntax.Syntax?, rhs~ : @syntax.Syntax?) -> Self
+#alias(new, pending_deprecated)
+pub fn Vertex::Vertex(lhs~ : @syntax.Syntax?, rhs~ : @syntax.Syntax?) -> Self
 pub impl Eq for Vertex
 pub impl Hash for Vertex
 

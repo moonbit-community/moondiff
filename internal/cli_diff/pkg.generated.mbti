@@ -14,7 +14,8 @@ pub struct Options {
   ignore_comments : Bool
   ignore_tests : Bool
 }
-pub fn Options::new(context_lines? : Int32, graph_limit? : UInt32, use_color? : Bool, ignore_comments? : Bool, ignore_tests? : Bool) -> Self
+#alias(new, pending_deprecated)
+pub fn Options::Options(context_lines? : Int32, graph_limit? : UInt32, use_color? : Bool, ignore_comments? : Bool, ignore_tests? : Bool) -> Self
 pub impl Default for Options
 
 // Type aliases

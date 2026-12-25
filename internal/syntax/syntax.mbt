@@ -50,7 +50,8 @@ pub struct SyntaxInfo {
 }
 
 ///|UUID(2204ecdf-1b80-4a4d-b16d-f52f9c7f4a08)
-pub fn SyntaxInfo::new() -> Self {
+#alias(new, pending_deprecated="Use `SyntaxInfo(...)` instead")
+pub fn SyntaxInfo::SyntaxInfo() -> Self {
   {
     previous_sibling: None,
     next_sibling: None,

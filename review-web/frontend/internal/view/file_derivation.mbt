@@ -15,7 +15,8 @@ struct FileDerivation {
 }
 
 ///|
-pub fn FileDerivation::new() -> FileDerivation {
+#alias(new, pending_deprecated="Use `FileDerivation(...)` instead")
+pub fn FileDerivation::FileDerivation() -> FileDerivation {
   {
     source: None,
     patch: NotCommentable,
