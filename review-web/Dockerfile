@@ -19,7 +19,7 @@ COPY review-web/package.json review-web/package-lock.json ./review-web/
 RUN npm --prefix review-web ci --include=dev
 COPY . .
 # esbuild minifies the MoonBit frontend output in the build stage.
-RUN moon -C review-web update && node scripts/check-workspace.mjs && npm run build
+RUN moon -C review-web update && moon run --target wasm scripts/check-workspace.mbtx && npm run build
 
 FROM debian:bookworm-slim AS runtime
 

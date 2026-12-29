@@ -25,7 +25,7 @@ npm ci
 
 ### Workspace 依赖策略
 
-`review-web/moon.work` 只关联 `./protocol`、`./frontend` 和 `./backend`。前端固定使用 `frontend/moon.mod` 中声明的已发布 `moonbit-community/moondiff` 版本；`moondiff` 发布新版本后再显式升级该依赖。CI 和 Docker 构建会在仓库根目录执行 `node scripts/check-workspace.mjs` 来校验这一点。
+`review-web/moon.work` 只关联 `./protocol`、`./frontend` 和 `./backend`。前端固定使用 `frontend/moon.mod` 中声明的已发布 `moonbit-community/moondiff` 版本；`moondiff` 发布新版本后再显式升级该依赖。CI 和 Docker 构建会在仓库根目录执行 `moon run --target wasm scripts/check-workspace.mbtx` 来校验这一点。
 
 - **本地联调未发布的 `moondiff` 修改**：可临时在 `review-web/moon.work` 的 `members` 中加入 `".."`，运行相关检查与测试；**提交前必须移除 `".."`**，并用已发布依赖重新执行检查和发布构建。
 - **单独验证 `moondiff`**：在仓库根目录运行 `MOON_WORK=off moon check --target all` 和 `MOON_WORK=off moon test --target all`。

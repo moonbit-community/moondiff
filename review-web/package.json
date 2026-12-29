@@ -30,7 +30,7 @@
     "package:extension:chrome": "node ../extension/chrome/scripts/package.mjs",
     "package:extension:firefox": "node ../extension/firefox/scripts/package.mjs",
     "test:server": "moon test protocol --target all && moon test frontend/internal/github_client --target js && moon -C backend test && node --test backend/tests/server.test.mjs backend/tests/snapshot.test.mjs backend/tests/http-efficiency.test.mjs",
-    "check:github-api-contract": "node scripts/check-github-api-contract.mjs"
+    "check:github-api-contract": "moon run --target wasm scripts/check-github-api-contract.mbtx"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",

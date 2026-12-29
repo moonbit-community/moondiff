@@ -38,7 +38,7 @@ jobs:
           cache-dependency-path: review-web/package-lock.json
 
       - name: Check workspace dependency policy
-        run: node scripts/check-workspace.mjs
+        run: moon run --target wasm scripts/check-workspace.mbtx
 
       - name: moon check
         run: |
@@ -66,7 +66,7 @@ jobs:
           moon -C review-web test protocol --target all
           moon -C review-web/frontend test --target js
           moon -C review-web/backend test
-          bash scripts/cli_test.sh && git diff --exit-code cli_test
+          moon run --target wasm scripts/cli_test.mbtx && git diff --exit-code cli_test
 
       - name: Install review app dependencies
         working-directory: review-web
