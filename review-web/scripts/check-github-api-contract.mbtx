@@ -1,0 +1,321 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+const ORIGIN = "https://moondiff.example"
+
+///|
+const BASE = "https://api.github.com"
+
+///|
+const REPOSITORY = "/repos/moonbitlang/core"
+
+///|
+suberror Indeterminate {
+  Indeterminate(String)
+}
+
+///|
+suberror ContractError {
+  ContractError(String)
+}
+
+///|
+fn check(condition : Bool, message : String) -> Unit raise ContractError {
+  if !condition {
+    raise ContractError(message)
+  }
+}
+
+///|
+fn is_hex_sha(sha : String) -> Bool {
+  let len = sha.length()
+  if len < 40 || len > 64 {
+    return false
+  }
+  for c in sha {
+    let ok = (c >= '0' && c <= '9') ||
+      (c >= 'a' && c <= 'f') ||
+      (c >= 'A' && c <= 'F')
+    if !ok {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn header_get(
+  headers : Map[@http.CaseInsensitiveString, String],
+  name : String,
+) -> String? {
+  headers.get(@http.CaseInsensitiveString(name))
+}
+
+///|
+fn extract_error_message(bytes : Bytes) -> String {
+  let text = @utf8.decode(bytes) catch { _ => return "" }
+  let parsed = @json.parse(text) catch { _ => return "" }
+  match parsed {
+    Object(obj) =>
+      match obj.get("message") {
+        Some(String(msg)) => msg
+        _ => ""
+      }
+    _ => ""
+  }
+}
+
+///|
+async fn request_raw(path : String, source~ : Bool = false) -> Bytes {
+  let accept = if source {
+    "application/vnd.github.raw+json"
+  } else {
+    "application/vnd.github+json"
+  }
+  let headers : Map[@http.CaseInsensitiveString, String] = Map([
+    (@http.CaseInsensitiveString("Origin"), ORIGIN),
+    (@http.CaseInsensitiveString("Accept"), accept),
+    (@http.CaseInsensitiveString("User-Agent"), "moondiff-contract-check"),
+  ])
+  let (response, body) = @async.with_timeout(15_000, () => {
+    @http.get(BASE + path, headers~)
+  })
+  let bytes = body.binary()
+  let message = extract_error_message(bytes)
+  let rate_limited = response.code == 429 ||
+    (
+      response.code == 403 &&
+      (
+        header_get(response.headers, "x-ratelimit-remaining") == Some("0") ||
+        header_get(response.headers, "retry-after") is Some(_) ||
+        message.to_lower().contains("rate limit")
+      )
+    )
+  if rate_limited {
+    raise Indeterminate("GitHub rate limit on \{path} (HTTP \{response.code})")
+  }
+  check(
+    response.code >= 200 && response.code < 300,
+    "\{path}: HTTP \{response.code} \{message}",
+  )
+  let allowed = header_get(response.headers, "access-control-allow-origin")
+  check(
+    allowed == Some("*") || allowed == Some(ORIGIN),
+    "\{path}: CORS origin is unavailable",
+  )
+  let exposed = header_get(response.headers, "access-control-expose-headers").unwrap_or(
+    "",
+  )
+  check(
+    exposed.to_lower().contains("x-ratelimit-remaining"),
+    "\{path}: rate-limit header is not exposed to browsers",
+  )
+  if source {
+    check(
+      bytes.length() > 0 && bytes.length() <= 1_048_576,
+      "\{path}: source size is invalid",
+    )
+    return bytes
+  }
+  check(bytes.length() <= 8_388_608, "\{path}: JSON exceeds 8 MiB")
+  bytes
+}
+
+///|
+async fn request_json(path : String) -> Json {
+  let bytes = request_raw(path)
+  let text = @utf8.decode(bytes) catch {
+    _ => raise ContractError("\{path}: invalid JSON")
+  }
+  @json.parse(text) catch {
+    _ => raise ContractError("\{path}: invalid JSON")
+  }
+}
+
+///|
+fn expect_object(
+  value : Json?,
+  label : String,
+) -> Map[String, Json] raise ContractError {
+  match value {
+    Some(Object(obj)) => obj
+    _ => raise ContractError("\{label}: expected an object")
+  }
+}
+
+///|
+fn expect_string(
+  obj : Map[String, Json],
+  field : String,
+  label : String,
+) -> String raise ContractError {
+  match obj.get(field) {
+    Some(String(s)) => s
+    _ => raise ContractError("\{label}: missing \{field} (string)")
+  }
+}
+
+///|
+fn expect_number(
+  obj : Map[String, Json],
+  field : String,
+  label : String,
+) -> Double raise ContractError {
+  match obj.get(field) {
+    Some(Number(n, ..)) => n
+    _ => raise ContractError("\{label}: missing \{field} (number)")
+  }
+}
+
+///|
+async fn check_github_api_contract() -> Unit {
+  let commit_json = request_json(
+    "\{REPOSITORY}/commits/main?per_page=100&page=1",
+  )
+  let commit = expect_object(Some(commit_json), "commit")
+  let sha = expect_string(commit, "sha", "commit")
+  ignore(expect_string(commit, "html_url", "commit"))
+  let commit_inner = expect_object(commit.get("commit"), "commit.commit")
+  ignore(expect_string(commit_inner, "message", "commit.commit"))
+  check(
+    commit.get("parents") is Some(Array(_)) &&
+    commit.get("files") is Some(Array(_)),
+    "commit: missing arrays",
+  )
+  check(is_hex_sha(sha), "commit: invalid SHA")
+
+  let pulls_json = request_json("\{REPOSITORY}/pulls?state=all&per_page=1")
+  guard pulls_json is Array(pulls) && pulls.length() > 0 else {
+    raise ContractError("pull list is empty")
+  }
+  let first_pull = expect_object(Some(pulls[0]), "pull list item")
+  let number_double = match first_pull.get("number") {
+    Some(Number(n, ..)) => n
+    _ => raise ContractError("pull number is invalid")
+  }
+  check(
+    number_double > 0.0 && number_double == number_double.floor(),
+    "pull number is invalid",
+  )
+  let number = number_double.to_int()
+
+  let pull_json = request_json("\{REPOSITORY}/pulls/\{number}")
+  let pull = expect_object(Some(pull_json), "pull")
+  ignore(expect_string(pull, "title", "pull"))
+  ignore(expect_string(pull, "html_url", "pull"))
+  ignore(expect_number(pull, "changed_files", "pull"))
+  let pull_base = expect_object(pull.get("base"), "pull.base")
+  ignore(expect_string(pull_base, "sha", "pull.base"))
+  let pull_head = expect_object(pull.get("head"), "pull.head")
+  ignore(expect_string(pull_head, "sha", "pull.head"))
+
+  let compare_json = request_json("\{REPOSITORY}/compare/\{sha}...\{sha}")
+  let compare = expect_object(Some(compare_json), "compare")
+  let merge_base = expect_object(
+    compare.get("merge_base_commit"),
+    "compare.merge_base_commit",
+  )
+  ignore(expect_string(merge_base, "sha", "compare.merge_base_commit"))
+
+  let files_json = request_json(
+    "\{REPOSITORY}/pulls/\{number}/files?per_page=100&page=1",
+  )
+  guard files_json is Array(files) else {
+    raise ContractError("pull files: expected an array")
+  }
+  if files.length() > 0 {
+    let first_file = expect_object(Some(files[0]), "pull file")
+    ignore(expect_string(first_file, "filename", "pull file"))
+    ignore(expect_string(first_file, "status", "pull file"))
+  }
+
+  let source = request_raw(
+    "\{REPOSITORY}/contents/README.md?ref=\{sha}",
+    source=true,
+  )
+  let source_is_metadata = match
+    (Some(@json.parse(@utf8.decode(source))) catch { _ => None }) {
+    Some(Object(obj)) => obj.contains("encoding") && obj.contains("content")
+    _ => false
+  }
+  check(
+    !source_is_metadata,
+    "source: GitHub returned content metadata instead of raw bytes",
+  )
+
+  for
+    entry in [
+      (
+        "issue comments",
+        "\{REPOSITORY}/issues/\{number}/comments?per_page=100&page=1",
+      ),
+      (
+        "review comments",
+        "\{REPOSITORY}/pulls/\{number}/comments?per_page=100&page=1",
+      ),
+      (
+        "commit comments",
+        "\{REPOSITORY}/commits/\{sha}/comments?per_page=100&page=1",
+      ),
+    ] {
+    let (label, path) = entry
+    let comments_json = request_json(path)
+    guard comments_json is Array(comments) else {
+      raise ContractError("\{label}: expected an array")
+    }
+    if comments.length() > 0 {
+      let first_comment = expect_object(Some(comments[0]), label)
+      ignore(expect_number(first_comment, "id", label))
+      ignore(expect_string(first_comment, "body", label))
+      ignore(expect_string(first_comment, "html_url", label))
+      ignore(expect_string(first_comment, "created_at", label))
+    }
+  }
+}
+
+///|
+fn main {
+  let mut failed = false
+  let result = try {
+    check_github_api_contract()
+    "PASS: public GitHub REST data shapes and CORS are compatible without an API version header."
+  } catch {
+    Indeterminate(msg) => {
+      let text = "INDETERMINATE: \{msg}"
+      @stdio.stderr.text.write("::warning::\{text}\n")
+      text
+    }
+    ContractError(msg) => {
+      failed = true
+      "FAIL: \{msg}"
+    }
+    err => {
+      failed = true
+      "FAIL: \{err}"
+    }
+  }
+  println(result)
+  match @env.get_env_var("GITHUB_STEP_SUMMARY") {
+    Some(summary_path) if summary_path != "" =>
+      @fs.write_text(
+        summary_path,
+        "## Public GitHub contract check\n\n\{result}\n",
+        append=true,
+        create_mode=OpenOrCreate,
+      )
+    _ => ()
+  }
+  if failed {
+    @env.exit(1)
+  }
+}

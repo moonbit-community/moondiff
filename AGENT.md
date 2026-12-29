@@ -13,13 +13,13 @@ moon test --target all
 ### No Behavior Change
 
 ```
-bash scripts/cli_test.sh && git diff --exit-code cli_test
+moon run --target wasm scripts/cli_test.mbtx && git diff --exit-code cli_test
 ```
 
 ### Expect Behavior Change
 
 ```
-bash scripts/cli_test.sh
+moon run --target wasm scripts/cli_test.mbtx
 ```
 
 ## Web E2E Test

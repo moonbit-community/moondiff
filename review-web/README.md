@@ -25,7 +25,7 @@ Run the commands in this section from `review-web/` unless noted otherwise.
 
 ### Workspace dependency policy
 
-`review-web/moon.work` links only `./protocol`, `./frontend`, and `./backend`. The frontend imports the published `moonbit-community/moondiff` version declared in `frontend/moon.mod`—upgrade that version explicitly after publishing `moondiff` changes. CI and Docker builds enforce this via `node scripts/check-workspace.mjs` from the repository root.
+`review-web/moon.work` links only `./protocol`, `./frontend`, and `./backend`. The frontend imports the published `moonbit-community/moondiff` version declared in `frontend/moon.mod`—upgrade that version explicitly after publishing `moondiff` changes. CI and Docker builds enforce this via `moon run --target wasm scripts/check-workspace.mbtx` from the repository root.
 
 - **Testing unpublished `moondiff` changes locally:** Temporarily add `".."` to `members` in `review-web/moon.work`, run your checks/tests, then **remove `".."` before committing** and rerun checks and the release build against the published registry dependency.
 - **Validating `moondiff` standalone:** Run `MOON_WORK=off moon check --target all` and `MOON_WORK=off moon test --target all` from the repository root.

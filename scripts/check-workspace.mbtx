@@ -1,0 +1,115 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/path",
+}
+----
+
+///|
+async fn find_repo_root() -> String {
+  let mut dir = @fs.realpath(".")
+  while true {
+    if @fs.exists(@path.Path(dir).join("review-web/moon.work").to_string()) {
+      return dir
+    }
+    let parent = @path.Path(dir).dirname().to_string()
+    if parent == dir {
+      fail("Could not find repository root containing review-web/moon.work.")
+    }
+    dir = parent
+  }
+  fail("Could not find repository root containing review-web/moon.work.")
+}
+
+///|
+fn is_outside_dir(base : String, target : String) -> Bool raise {
+  let rel = @path.Path(target).relative(base=@path.Path(base))
+  let rel_str = rel.to_string()
+  rel.is_absolute() ||
+  rel_str == ".." ||
+  rel_str.has_prefix("../") ||
+  rel_str.has_prefix("..\\")
+}
+
+///|
+fn main {
+  let repository = find_repo_root()
+  let review_web = @fs.realpath(
+    @path.Path(repository).join("review-web").to_string(),
+  )
+  let frontend = @path.Path(review_web).join("frontend").to_string()
+  let moon_work = @path.Path(review_web).join("moon.work").to_string()
+  // Inspect the repository's workspace even when the caller overrides MOON_WORK.
+  let tree = @process.run(
+    "moon",
+    ["tree", "--json"],
+    cwd=frontend,
+    extra_env={ "MOON_WORK": moon_work },
+    stdout=Collect,
+    stderr=Collect,
+    accepted_exit_code=_ => true,
+  )
+  if tree.exit_code != 0 {
+    let stderr_bytes = tree.stderr_binary()
+    if stderr_bytes.length() > 0 {
+      @stdio.stderr.write(stderr_bytes)
+    } else {
+      @stdio.stderr.write(tree.stdout_binary())
+    }
+    @env.exit(tree.exit_code)
+  }
+  let parsed = @json.parse(tree.stdout_text())
+  guard parsed is Object(root_obj) else {
+    fail("Expected JSON object from `moon tree --json`.")
+  }
+  guard root_obj.get("modules") is Some(Array(modules)) else {
+    fail("Missing `modules` array in `moon tree --json` output.")
+  }
+  let mut moondiff_version : String? = None
+  for mod_json in modules {
+    guard mod_json is Object(mod_obj) else { continue }
+    guard mod_obj.get("name") is Some(String(name)) else { continue }
+    let is_member = match mod_obj.get("workspace_member") {
+      Some(True) => true
+      _ => false
+    }
+    let source_obj = match mod_obj.get("source") {
+      Some(Object(obj)) => obj
+      _ => {}
+    }
+    if is_member {
+      guard source_obj.get("path") is Some(String(member_path)) else {
+        fail("Workspace member \{name} is missing source.path.")
+      }
+      if is_outside_dir(review_web, member_path) {
+        fail(
+          "Workspace member \{name} is outside review-web. Restore moon.work before committing; local moondiff is allowed only for temporary integration tests.",
+        )
+      }
+    }
+    if name == "moonbit-community/moondiff" {
+      let source_kind = match source_obj.get("kind") {
+        Some(String(kind)) => kind
+        _ => ""
+      }
+      if !is_member && source_kind == "registry" {
+        match mod_obj.get("version") {
+          Some(String(version)) => moondiff_version = Some(version)
+          _ => ()
+        }
+      }
+    }
+  }
+  guard moondiff_version is Some(version) else {
+    fail(
+      "review-web must resolve moondiff from a published registry version. Restore moon.work before committing.",
+    )
+  }
+  println(
+    "Workspace check passed: review-web uses published moondiff@\{version}.",
+  )
+}

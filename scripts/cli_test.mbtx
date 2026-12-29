@@ -1,0 +1,127 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/path",
+}
+----
+
+///|
+async fn find_repo_root() -> String {
+  let mut dir = @fs.realpath(".")
+  while true {
+    if @fs.exists(@path.Path(dir).join("cli_test/source").to_string()) {
+      return dir
+    }
+    let parent = @path.Path(dir).dirname().to_string()
+    if parent == dir {
+      fail("Could not find repository root containing cli_test/source.")
+    }
+    dir = parent
+  }
+  fail("Could not find repository root containing cli_test/source.")
+}
+
+///|
+async fn run_snapshot(
+  root : String,
+  name : String,
+  extra_args : Array[String],
+  old_path : String,
+  new_path : String,
+) -> Unit {
+  let args : Array[String] = ["run", "--target", "wasm", "--release", "."]
+  for arg in extra_args {
+    args.push(arg)
+  }
+  args.push(old_path)
+  args.push(new_path)
+  // CLI snapshots exercise the standalone root module.
+  let res = @process.run(
+    "moon",
+    args,
+    extra_env={ "MOON_WORK": "off" },
+    cwd=root,
+    stdout=Collect,
+    stderr=Inherit,
+    accepted_exit_code=code => code == 0,
+  )
+  let snapshot_path = @path.Path(root)
+    .join("cli_test/snapshot/\{name}.txt")
+    .to_string()
+  @fs.write_binary(snapshot_path, res.stdout_binary())
+}
+
+///|
+async fn ast_diff(root : String, name : String) -> Unit {
+  run_snapshot(
+    root,
+    name,
+    [],
+    "cli_test/source/\{name}.old.mbt",
+    "cli_test/source/\{name}.new.mbt",
+  )
+}
+
+///|
+async fn ast_diff_ignore_comments(root : String, name : String) -> Unit {
+  run_snapshot(
+    root,
+    name,
+    ["--ignore-comments"],
+    "cli_test/source/\{name}.old.mbt",
+    "cli_test/source/\{name}.new.mbt",
+  )
+}
+
+///|
+async fn ast_diff_ignore_tests(root : String, name : String) -> Unit {
+  run_snapshot(
+    root,
+    name,
+    ["--ignore-tests"],
+    "cli_test/source/\{name}.old.mbt",
+    "cli_test/source/\{name}.new.mbt",
+  )
+}
+
+///|
+async fn ast_diff_ignore_test_file(
+  root : String,
+  name : String,
+  old_path : String,
+  new_path : String,
+) -> Unit {
+  run_snapshot(root, name, ["--ignore-tests"], old_path, new_path)
+}
+
+///|
+fn main {
+  let root = find_repo_root()
+  for
+    name in [
+      "20251114", "20260601", "20260603", "20260604", "z0_20260604", "z0_20260605",
+      "z0_20260608", "20260814", "20260820",
+    ] {
+    ast_diff(root, name)
+  }
+  for
+    name in [
+      "ignore_comments", "ignore_comments_malformed", "ignore_blank_lines",
+    ] {
+    ast_diff_ignore_comments(root, name)
+  }
+  ast_diff_ignore_tests(root, "ignore_tests")
+  ast_diff_ignore_test_file(
+    root, "test_file_rename_from", "cli_test/source/helper_test.mbt", "cli_test/source/helper.txt",
+  )
+  ast_diff_ignore_test_file(
+    root, "test_file_rename_to", "cli_test/source/helper.txt", "cli_test/source/helper_wbtest.mbt",
+  )
+  ast_diff_ignore_test_file(
+    root, "test_file_added", "/dev/null", "cli_test/source/helper_test.mbt",
+  )
+  ast_diff_ignore_test_file(
+    root, "test_file_deleted", "cli_test/source/helper_wbtest.mbt", "/dev/null",
+  )
+}
