@@ -129,7 +129,7 @@ fn render_cli_diff(
 
 ///|UUID(5da5cf7f-b7c4-474b-a87a-be6436f0b5f2)
 #moongrep.skip
-async fn main {
+fn main {
   let options = parse_cli_args(program_args()) catch {
     e => fatal(e.to_string())
   }
