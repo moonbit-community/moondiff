@@ -1,9 +1,13 @@
 ///|UUID(58abb95f-c5cc-4ced-8d34-ca251ed41672)
-#derive(Eq)
 #valtype
 priv struct WeightedVertex {
-  vertex : Vertex
+  node : SearchNode
   distance : @cmp.Reverse[UInt32]
+}
+
+///|
+impl Eq for WeightedVertex with fn equal(self, other) {
+  self.distance == other.distance
 }
 
 ///|UUID(5b821e8f-5dc5-43ea-b19b-6473450629cd)
@@ -11,69 +15,54 @@ impl Compare for WeightedVertex with fn compare(self, other) {
   self.distance.compare(other.distance)
 }
 
-///|UUID(976c6dd4-d919-4feb-a129-52592577ac53)
-/// Return the shortest route from `start` to the end vertex.
-fn shortest_vertex_path(
-  start : Vertex,
-  size_hint : Int32,
-  graph_limit : Int32,
-  budget : @computation.ScopeBudget,
-) -> GraphLimitResult[Array[Vertex]] raise @computation.ScopeLimitExceeded {
-  // We want to visit nodes with the shortest distance first, but
-  // PriorityQueue is a max-heap. Ensure nodes are wrapped with
-  // @cmp.Reverse to flip comparisons.
-  let heap = PriorityQueue([])
-  heap.push(WeightedVertex::{ vertex: start, distance: Reverse(0), })
-  let seen = HashMap([], capacity=size_hint)
-  let end : Vertex = for top = heap.pop() {
-    match top {
-      Some({ vertex: current, distance: Reverse(distance), }) => {
-        if current.is_end() {
-          break current
-        }
-        set_neighbours(current, seen, budget)
-        if seen.length() > graph_limit {
-          return GraphLimitExceeded
-        }
-        for neighbor in current.neighbours.val.unwrap() {
-          let (edge, next) = neighbor
-          let distance_to_next = distance + edge.cost()
-          let found_shorter_route = match next.predecessor.val {
-            Some((prev_shortest, _)) => distance_to_next < prev_shortest
-            None => true
-          }
-          if found_shorter_route {
-            next.predecessor.update(_ => Some((distance_to_next, current)))
-            heap.push({ vertex: next, distance: Reverse(distance_to_next), })
-          }
-        }
-        continue heap.pop()
-      }
-      None => panic() // Ran out of graph nodes before reaching end
-    }
-  }
-  let mut current = Some((0U, end))
-  let vertex_route = Array()
-  while current is Some((_, node)) {
-    vertex_route.push(node)
-    current = node.predecessor.val
-  }
-  vertex_route.rev_in_place()
-  WithinLimit(vertex_route)
+///|
+/// All mutable state belongs to one search. Neither the start nor the
+/// returned vertices can retain the search graph.
+priv struct SearchNode {
+  vertex : Vertex
+  second : Bool
+  mut distance : UInt32
+  mut predecessor : (Edge, SearchNode)?
 }
 
-///|UUID(2a51db63-c593-4a88-a1d8-efbcb82369c8)
-/// Pair each vertex on `route` (except the final end vertex) with the
-/// lowest-cost outgoing edge leading to the next vertex.
-fn shortest_path_with_edges(route : Array[Vertex]) -> Array[(Edge, Vertex)] {
-  let mut prev = route.get(0).unwrap_or_else(() => panic())
-  let res = Array()
-  for vertex in route.iter().drop(1) {
-    let edge = edge_between(prev, vertex)
-    res.push((edge, prev))
-    prev = vertex
+///|
+fn SearchNode::new(vertex : Vertex, second~ : Bool = false) -> SearchNode {
+  { vertex, second, distance: 0, predecessor: None, }
+}
+
+///|
+priv struct Search {
+  seen : HashMap[Vertex, SearchNode]
+  heap : PriorityQueue[WeightedVertex]
+}
+
+///|UUID(2898523a-ab3c-40d8-83a2-2815eae2e728)
+fn Search::intern(self : Search, v : Vertex) -> SearchNode {
+  let node = self.seen.get_or_init(v, () => SearchNode::new(v))
+  // Keep at most two delimiter stacks per key. Once the second stack
+  // appears, all subsequent visits to this key use that state.
+  if node.second || node.vertex.parents == v.parents {
+    return node
   }
-  res
+  let second = SearchNode::new(v, second=true)
+  self.seen[v] = second
+  second
+}
+
+///|
+fn Search::relax(
+  self : Search,
+  current : SearchNode,
+  edge : Edge,
+  vertex : Vertex,
+) -> Unit {
+  let next = self.intern(vertex)
+  let distance = current.distance + edge.cost()
+  if next.predecessor is None || distance < next.distance {
+    next.distance = distance
+    next.predecessor = Some((edge, current))
+    self.heap.push({ node: next, distance: Reverse(distance), })
+  }
 }
 
 ///|UUID(bc2f5db2-b5a0-442c-80b0-f377da42303c)
@@ -88,51 +77,56 @@ pub fn shortest_path_with_budget(
   graph_limit : Int32,
   budget : @computation.ScopeBudget,
 ) -> GraphLimitResult[Array[(Edge, Vertex)]] raise @computation.ScopeLimitExceeded {
-  match shortest_vertex_path(start, size_hint, graph_limit, budget) {
-    WithinLimit(vertex_path) =>
-      WithinLimit(shortest_path_with_edges(vertex_path))
-    GraphLimitExceeded => GraphLimitExceeded
+  // PriorityQueue is a max-heap, so reverse the distance ordering.
+  let search : Search = {
+    seen: HashMap([], capacity=size_hint),
+    heap: PriorityQueue([]),
   }
-}
-
-///|UUID(7491a578-084f-4361-b488-58b7f2f8cb56)
-fn edge_between(before : Vertex, after : Vertex) -> Edge {
-  let mut shortest_edge : Edge? = None
-  if before.neighbours.val is Some(neighbours) {
-    for neighbour in neighbours {
-      let (edge, next) = neighbour
-      // If there are multiple edges that can take us to `next`,
-      // prefer the shortest.
-      if next == after {
-        let is_shorter = if shortest_edge is Some(prev_edge) {
-          edge.cost() < prev_edge.cost()
-        } else {
-          true
-        }
-        if is_shorter {
-          shortest_edge = Some(edge)
-        }
+  search.heap.push({ node: SearchNode::new(start), distance: Reverse(0), })
+  while search.heap.pop() is Some({ node, distance: Reverse(distance), }) {
+    // A shorter route may have been queued after this entry. Expanding
+    // it again would also charge the string comparison budget twice.
+    if distance != node.distance {
+      continue
+    }
+    if node.vertex.is_end() {
+      let route = Array()
+      let mut current = node
+      while current.predecessor is Some((edge, prev)) {
+        route.push((edge, prev.vertex))
+        current = prev
       }
+      route.rev_in_place()
+      return WithinLimit(route)
+    }
+    search.expand(node, budget)
+    if search.seen.length() > graph_limit {
+      return GraphLimitExceeded
     }
   }
-  if shortest_edge is Some(edge) {
-    return edge
-  }
-  panic() // 
+  panic() // Ran out of graph nodes before reaching end
 }
 
 ///|UUID(a896833c-4b57-407b-a10b-a4e42597340c)
-/// What is the total number of AST nodes?
-fn node_count(root : Syntax?) -> UInt32 {
-  let iter = root.succ(node => node.next_sibling())
-  iter
-  .map(node => {
-    match node {
-      List(num_descendants~, ..) => num_descendants
+/// A search often visits only a narrow band of the node pairs. Bound
+/// both the estimate and the initial allocation, then grow on demand.
+const MAX_INITIAL_VERTICES = 4096U
+
+///|
+fn node_count_hint(root : Syntax?) -> UInt32 {
+  let mut count = 0U
+  let mut current = root
+  while current is Some(node) {
+    count += match node {
+      List(num_descendants~, ..) => num_descendants + 1
       Atom(..) => 1
     }
-  })
-  .fold(init=0U, (x, y) => x + y)
+    if count >= MAX_INITIAL_VERTICES {
+      return MAX_INITIAL_VERTICES
+    }
+    current = node.next_sibling()
+  }
+  count
 }
 
 ///|UUID(a24b0dfa-1df3-4fcb-b1c2-4355dd4083a5)
@@ -143,9 +137,11 @@ fn mark_syntax_with_budget(
   graph_limit : UInt32,
   budget : @computation.ScopeBudget,
 ) -> GraphLimitResult[Unit] raise @computation.ScopeLimitExceeded {
-  let lhs_node_count = node_count(lhs_syntax)
-  let rhs_node_count = node_count(rhs_syntax)
-  let size_hint = @cmp.minimum(lhs_node_count * rhs_node_count, graph_limit).reinterpret_as_int()
+  let pairs = node_count_hint(lhs_syntax) * node_count_hint(rhs_syntax)
+  let size_hint = pairs
+    .min(graph_limit)
+    .min(MAX_INITIAL_VERTICES)
+    .reinterpret_as_int()
   let start = Vertex::new(lhs=lhs_syntax, rhs=rhs_syntax)
   match
     shortest_path_with_budget(
@@ -160,14 +156,4 @@ fn mark_syntax_with_budget(
     }
     GraphLimitExceeded => GraphLimitExceeded
   }
-}
-
-///|UUID(b0f991cc-c1d3-4f68-998a-594ad3288a07)
-fn[T] Option::succ(self : T?, f : (T) -> T?) -> Iter[T] {
-  let mut curr = self
-  Iter::Iter(() => {
-    let prev = curr
-    curr = if curr is Some(x) { f(x) } else { None }
-    return prev
-  })
 }

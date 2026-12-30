@@ -2439,3 +2439,66 @@ test "lexical RootList remains a primary Whole document" {
   assert_true(fragment.fallbacks.is_empty())
   assert_false(fragment.document.hunks.is_empty())
 }
+
+///|
+fn assert_detached_tree(node : @syntax.Syntax) -> Unit raise {
+  let info = node.info()
+  assert_true(info.parent_id is None)
+  assert_true(info.next_sibling is None)
+  if node is List(children~, ..) {
+    for child in children {
+      assert_detached_tree(child)
+    }
+  }
+}
+
+///|
+test "exact and fuzzy matching leave declaration trees detached" {
+  let old = parse_units("fn keep() {}\nfn old_name() { body() }")
+  let new = parse_units("fn keep() {}\nfn new_name() { body() }")
+  ignore(align_impl_units_by_key(old, new))
+  for units in [old, new] {
+    for unit in units {
+      assert_true(unit.root.content_id() != 0)
+      assert_detached_tree(unit.root)
+    }
+    let candidate = units[1].fuzzy.unwrap().root
+    assert_true(candidate.content_id() != 0)
+    assert_detached_tree(candidate)
+  }
+}
+
+///|
+test "AST matching detaches both trees on success, graph limit and budget error" {
+  let old = "fn f() { first() }\nfn g() { one() }"
+  let new = "fn f() { second() }\nfn g() { two() }"
+  let lhs = impl_roots(parse_units(old))
+  let rhs = impl_roots(parse_units(new))
+  for (graph, scope) in [(1000U, 10000U), (0U, 10000U), (1000U, 0U)] {
+    let pipeline = DiffPipelineContext::new(
+      @diff_ignore.SourceView::from_source(old),
+      @diff_ignore.SourceView::from_source(new),
+      3,
+      graph,
+      scope,
+      false,
+    )
+    try ast_document_for_roots_with_budget(lhs, rhs, pipeline, false) catch {
+      ScopeLimitExceeded(..) => assert_eq(scope, 0U)
+    } noraise {
+      result => {
+        assert_true(scope > 0U)
+        if graph == 0U {
+          assert_true(result is AstGraphLimitExceeded)
+        } else {
+          assert_true(result is AstDocument(_))
+        }
+      }
+    }
+    for roots in [lhs, rhs] {
+      for root in roots {
+        assert_detached_tree(root)
+      }
+    }
+  }
+}

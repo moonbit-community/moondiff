@@ -955,7 +955,7 @@ fn align_fuzzy_impl_units(
   if old_roots.is_empty() || new_roots.is_empty() {
     return []
   }
-  @syntax.init_all_info(old_roots, new_roots)
+  @syntax.init_content_ids(old_roots, new_roots)
 
   let old_contents : Array[ImplFuzzyContent?] = Array::make(
     old_units.length(),

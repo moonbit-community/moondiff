@@ -23,7 +23,7 @@ Moondiff 的核心结构差异算法参考了 [difftastic](https://github.com/Wi
 
 每个节点还会通过 `SyntaxInfo` 预先填充遍历所需的辅助信息：
 
-- `previous_sibling` / `next_sibling` / `parent`：用于在图搜索中 `O(1)` 移动到下一个兄弟或返回父节点。
+- 图搜索通过 `next_sibling` 移动到下一个兄弟节点。退出列表时，从分隔符栈取回列表节点，再读取它的 `parent_id`。子节点无需持有父节点的引用。
 - `num_ancestors`：节点深度，用于计算深度差惩罚。
 - `unique_id`：单侧唯一的节点编号。
 - `content_id`：基于归一化内容分配的顺序 ID（多行注释会先归一化缩进），用于 `O(1)` 判断两棵子树是否完全一致。
@@ -62,13 +62,13 @@ Vertex {
 严格来说，两个顶点的 `parents` 栈完全相同才算同一状态；但如果按整条栈做哈希，状态空间会随嵌套深度指数级膨胀。因此 `internal/astdiff/graph.mbt` 做了两项工程折中：
 
 1. `Vertex` 的 `Eq` / `Hash` 只比较当前游标、直接父节点 ID 以及栈顶是否处于 `PopEither` 状态（`can_pop_either_parent`）。
-2. 在 `allocate_if_new` 中，同一个哈希键下最多保留 2 个不同嵌套栈的顶点实例，既保留关键的括号匹配分支，又避免状态爆炸。
+2. `Search::intern` 对每个键最多创建两个栈状态。一旦出现第二种栈，后续访问该键时都复用第二个状态。
 
 ---
 
 ## 4. 边类型与代价设计：`Edge`
 
-从当前顶点出发，算法按需生成所有合法的后继边（`set_neighbours`），不同边具有精心权衡的代价（`Edge::cost`）：
+从当前顶点出发，算法按需生成所有合法的后继边（`Search::expand`），不同边具有精心权衡的代价（`Edge::cost`）：
 
 | 边类型 | 含义 | 代价公式 | 设计意图 |
 | --- | --- | --- | --- |
@@ -86,9 +86,9 @@ Vertex {
 
 `internal/astdiff/dijkstra.mbt` 使用最小堆（通过 `@cmp.Reverse` 包装标准 `PriorityQueue`）执行 Dijkstra 搜索：
 
-1. 从起始顶点（距离 0）开始，每次弹出当前累计代价最小的顶点。
+1. 从起始顶点（距离 0）开始，每次弹出累计代价最小的队列项。如果该项记录的距离已经过时，直接跳过，避免重复扣除比较预算。
 2. 若该顶点满足 `is_end()`，立即结束并沿 `predecessor` 回溯还原最短路径与边序列。
-3. 否则调用 `set_neighbours` 展开邻接边，松弛后继顶点的最短距离。
+3. 否则调用 `Search::expand` 展开邻接边，松弛后继顶点的最短距离。
 
 为了在大文件上依然保持良好性能，Moondiff 在纯 Dijkstra 之外配合了多层预处理、后处理与资源护栏：
 

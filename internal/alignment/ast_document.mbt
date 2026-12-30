@@ -498,6 +498,10 @@ fn ast_document_for_roots_with_budget(
   reduce_sparse_replacements : Bool,
 ) -> AstBuildResult raise @computation.ScopeLimitExceeded {
   @syntax.init_all_info(lhs_roots, rhs_roots)
+  defer {
+    @syntax.clear_navigation_links(lhs_roots)
+    @syntax.clear_navigation_links(rhs_roots)
+  }
   let change_map = @syntax.ChangeMap::new()
   match
     @diff.mark_syntax_roots_with_budget(

@@ -295,3 +295,60 @@ test "mark syntax reports graph limit explicitly" {
   assert_true(change_map.get(lhs) is None)
   assert_true(change_map.get(rhs) is None)
 }
+
+///|
+test "search can retry from the same vertex after a graph limit" {
+  let lhs = Syntax::atom(content="foo", position=pos(0), kind=Normal)
+  let rhs = Syntax::atom(content="bar", position=pos(0), kind=Normal)
+  @syntax.init_all_info([lhs], [rhs])
+  let start = @astdiff.Vertex(lhs=Some(lhs), rhs=Some(rhs))
+  // The first expansion reaches two vertices. Stop after relaxing their edges.
+  assert_true(
+    @astdiff.shortest_path_with_budget(start, 0, 2, test_budget())
+    is GraphLimitExceeded,
+  )
+  let route = expect_within_limit(
+    @astdiff.shortest_path_with_budget(start, 0, 10, test_budget()),
+  )
+  assert_eq(route.length(), 2)
+  let suffix = expect_within_limit(
+    @astdiff.shortest_path_with_budget(route[1].1, 0, 10, test_budget()),
+  )
+  assert_eq(suffix.length(), 1)
+}
+
+///|
+test "stale queue entries do not charge comment comparisons twice" {
+  let lhs = ["aa", "bb"].map(s => {
+    Syntax::atom(content=s, position=pos(0), kind=Comment)
+  })
+  let rhs = ["ac", "cc", "dd"].map(s => {
+    Syntax::atom(content=s, position=pos(0), kind=Comment)
+  })
+  @syntax.init_all_info(lhs, rhs)
+  defer {
+    @syntax.clear_navigation_links(lhs)
+    @syntax.clear_navigation_links(rhs)
+  }
+  let start = @astdiff.Vertex(lhs=lhs.get(0), rhs=rhs.get(0))
+  // The pair ("bb", "dd") is queued at cost 900 and then improved to 850.
+  // All six distinct comparisons cost 3 * 3 units each.
+  try
+    @astdiff.shortest_path_with_budget(
+      start,
+      0,
+      20,
+      @computation.ScopeBudget(53),
+    )
+  catch {
+    ScopeLimitExceeded(stage~, ..) => assert_true(stage is SyntaxMatching)
+  } noraise {
+    _ => fail("expected the comparison budget to be exhausted")
+  }
+  let budget = @computation.ScopeBudget(54)
+  let route = expect_within_limit(
+    @astdiff.shortest_path_with_budget(start, 0, 20, budget),
+  )
+  assert_eq(budget.remaining.val, 0U)
+  assert_true(route[0].0 is ReplacedComment(levenshtein_pct=50))
+}
