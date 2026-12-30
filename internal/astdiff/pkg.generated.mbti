@@ -6,7 +6,6 @@ import {
   "moonbit-community/moondiff/internal/syntax",
   "moonbitlang/core/debug",
   "moonbitlang/core/list",
-  "moonbitlang/core/ref",
 }
 
 // Values
@@ -50,8 +49,6 @@ pub fn[T] Stack::push(Self[T], T) -> Self[T]
 pub fn[T] Stack::size(Self[T]) -> UInt32
 
 pub struct Vertex {
-  neighbours : @ref.Ref[Array[(Edge, Vertex)]?]
-  predecessor : @ref.Ref[(UInt32, Vertex)?]
   lhs_syntax : @syntax.Syntax?
   rhs_syntax : @syntax.Syntax?
   parents : Stack[EnteredDelimiter]

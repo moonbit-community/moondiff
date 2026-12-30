@@ -88,3 +88,22 @@ test "only anonymous delimiter-free single-child lists collapse" {
     fail("expected an anonymous list to collapse to its only child")
   }
 }
+
+///|
+test "navigation uses node IDs even when sibling lists have identical content" {
+  let kind = parsed_item("fn f { () }").kind
+  let first = list_with_kind(kind)
+  let second = list_with_kind(kind)
+  let roots = [first, second]
+  @syntax.init_all_info(roots, [])
+  defer @syntax.clear_navigation_links(roots)
+  assert_eq(first.content_id(), second.content_id())
+  assert_true(first.id() != second.id())
+  assert_eq(first.next_sibling().map(Syntax::id), Some(second.id()))
+  for root in roots {
+    guard root is List(children~, ..) else { fail("expected a list") }
+    assert_eq(root.parent_id(), None)
+    assert_eq(children[0].parent_id(), Some(root.id()))
+    assert_eq(children[0].num_ancestors(), 1U)
+  }
+}

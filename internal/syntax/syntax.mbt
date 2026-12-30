@@ -23,19 +23,12 @@ pub type SyntaxId = UInt32
 
 ///|UUID(d2ebef10-67f2-4bb6-ba40-9cb123ae7006)
 pub struct SyntaxInfo {
-  /// The previous node with the same parent as this one.
-  mut previous_sibling : Syntax?
   /// The next node with the same parent as this one.
   mut next_sibling : Syntax?
-  /// For the first child this is the parent; otherwise it is the immediately
-  /// previous sibling. This is not the last node of the previous sibling's
-  /// subtree.
-  mut prev : Syntax?
-  /// The parent syntax node, if present.
-  mut parent : Syntax?
+  /// Keep only the ID so a child cannot retain its parent.
+  mut parent_id : SyntaxId?
   /// The number of nodes that are ancestors of this one.
   mut num_ancestors : UInt32
-  mut num_after : UInt64
   /// A number that uniquely identifies this syntax node.
   mut unique_id : SyntaxId
   /// A sequential id for the normalized content key used by matching. This may
@@ -44,24 +37,17 @@ pub struct SyntaxInfo {
   ///
   /// Values are sequential key ids, not hashes.
   mut content_id : UInt32
-  /// Is this the only node with this content? Ignores nodes on the
-  /// other side.
-  mut content_is_unique : Bool
 }
 
 ///|UUID(2204ecdf-1b80-4a4d-b16d-f52f9c7f4a08)
 #alias(new, pending_deprecated="Use `SyntaxInfo(...)` instead")
 pub fn SyntaxInfo::SyntaxInfo() -> Self {
   {
-    previous_sibling: None,
     next_sibling: None,
-    prev: None,
-    parent: None,
+    parent_id: None,
     num_ancestors: 0,
-    num_after: 0,
     unique_id: @uint.MAX_VALUE,
     content_id: 0,
-    content_is_unique: false,
   }
 }
 
@@ -212,8 +198,8 @@ pub fn Syntax::info(self : Self) -> SyntaxInfo {
 }
 
 ///|UUID(63faddb5-ec57-421e-8d80-2160c468f15a)
-pub fn Syntax::parent(self : Self) -> Syntax? {
-  self.info().parent
+pub fn Syntax::parent_id(self : Self) -> SyntaxId? {
+  self.info().parent_id
 }
 
 ///|UUID(f4599ca6-61ca-4410-a414-792ba1f82156)
@@ -241,71 +227,35 @@ pub fn init_all_info(
   lhs_roots : ArrayView[Syntax],
   rhs_roots : ArrayView[Syntax],
 ) -> Unit {
-  init_info(lhs_roots, rhs_roots)
-  init_next_prev(lhs_roots)
-  init_next_prev(rhs_roots)
+  let id = Ref(1U)
+  init_info_on_side(lhs_roots, id, None, 0)
+  init_info_on_side(rhs_roots, id, None, 0)
+  init_content_ids(lhs_roots, rhs_roots)
 }
 
-///|UUID(0023a79f-ad16-4d6a-adba-e42e24133367)
-fn init_next_prev(roots : ArrayView[Syntax]) -> Unit {
-  set_prev_sibling(roots)
-  set_next_sibling(roots)
-  set_prev(roots, None)
-}
-
-///|UUID(d889d564-7c61-4814-bf6e-24597f71b6e8)
-fn init_info(
+///|
+/// Exact and fuzzy declaration matching only need a shared content ID space.
+/// Skip parent IDs and sibling links until AST matching needs to navigate the trees.
+pub fn init_content_ids(
   lhs_roots : ArrayView[Syntax],
   rhs_roots : ArrayView[Syntax],
 ) -> Unit {
-  let id = Ref(1U)
-  init_info_on_side(lhs_roots, id)
-  init_info_on_side(rhs_roots, id)
   let existing = @hashmap.HashMap([])
   let list_kinds = ListKindInterner::new()
   set_content_id(lhs_roots, existing, list_kinds)
   set_content_id(rhs_roots, existing, list_kinds)
-  set_content_is_unique(lhs_roots)
-  set_content_is_unique(rhs_roots)
 }
 
-///|UUID(4e56af18-aa47-4efd-9a8d-fbff78528443)
-type ContentId = UInt32
-
-///|UUID(4f54e639-9d2c-44a1-91f9-e57b5a57b9ba)
-fn set_content_is_unique(nodes : ArrayView[Syntax]) -> Unit {
-  let counts = @hashmap.HashMap([])
-  find_nodes_with_unique_content(nodes, counts)
-  set_content_is_unique_from_counts(nodes, counts)
-}
-
-///|UUID(4a6b000f-7e11-4460-8a15-27ffa89c320e)
-fn set_content_is_unique_from_counts(
-  nodes : ArrayView[Syntax],
-  counts : @hashmap.HashMap[ContentId, UInt64],
-) -> Unit {
-  for node in nodes {
-    let count = counts.get(node.content_id()).unwrap_or_else(() => panic()) // "Count should be present"
-    node.info().content_is_unique = count == 1
+///|
+/// Detach sibling chains and reset parent IDs after matching.
+/// Traverse only the owning child edges.
+pub fn clear_navigation_links(roots : ArrayView[Syntax]) -> Unit {
+  for node in roots {
+    let info = node.info()
+    info.parent_id = None
+    info.next_sibling = None
     if node is List(children~, ..) {
-      set_content_is_unique_from_counts(children, counts)
-    }
-  }
-}
-
-///|UUID(4f5e8c3c-ddb9-45c2-89ae-4579cd8e5934)
-fn find_nodes_with_unique_content(
-  nodes : ArrayView[Syntax],
-  counts : @hashmap.HashMap[ContentId, UInt64],
-) -> Unit {
-  for node in nodes {
-    if counts.get(node.content_id()) is Some(count) {
-      counts[node.content_id()] = count + 1
-    } else {
-      counts.set(node.content_id(), 1)
-    }
-    if node is List(children~, ..) {
-      find_nodes_with_unique_content(children, counts)
+      clear_navigation_links(children)
     }
   }
 }
@@ -391,88 +341,18 @@ fn set_content_id(
 fn init_info_on_side(
   roots : ArrayView[Syntax],
   next_id : Ref[SyntaxId],
+  parent_id : SyntaxId?,
+  depth : UInt32,
 ) -> Unit {
-  set_parent(roots, None)
-  set_num_ancestors(roots, 0)
-  set_num_after(roots, 0)
-  set_unique_id(roots, next_id)
-}
-
-///|UUID(7b3606f7-7e75-44dc-a774-1517a210a5e3)
-fn set_unique_id(nodes : ArrayView[Syntax], next_id : Ref[SyntaxId]) -> Unit {
-  for node in nodes {
-    node.info().unique_id = next_id.val
+  for i, node in roots.iter2() {
+    let info = node.info()
+    info.unique_id = next_id.val
     next_id.val += 1
+    info.parent_id = parent_id
+    info.num_ancestors = depth
+    info.next_sibling = roots.get(i + 1)
     if node is List(children~, ..) {
-      set_unique_id(children, next_id)
-    }
-  }
-}
-
-///|UUID(c3f65798-7051-4993-90cf-13d829f5cf48)
-fn set_num_after(nodes : ArrayView[Syntax], parent_num_after : UInt64) -> Unit {
-  for i, node in nodes.iter2() {
-    let num_after = parent_num_after +
-      nodes.length().reinterpret_as_uint().to_uint64() -
-      1 -
-      i.reinterpret_as_uint().to_uint64()
-    node.info().num_after = num_after
-    if node is List(children~, ..) {
-      set_num_after(children, num_after)
-    }
-  }
-}
-
-///|UUID(36b01c25-91f4-4317-8245-5cd485c46a16)
-fn set_prev_sibling(nodes : ArrayView[Syntax]) -> Unit {
-  let mut prev = None
-  for node in nodes {
-    node.info().previous_sibling = prev
-    prev = Some(node)
-    if node is List(children~, ..) {
-      set_prev_sibling(children)
-    }
-  }
-}
-
-///|UUID(695f3c47-763c-46aa-8fae-3835ad929768)
-fn set_next_sibling(nodes : ArrayView[Syntax]) -> Unit {
-  for i, node in nodes.iter2() {
-    let sibling = if i + 1 < nodes.length() { Some(nodes[i + 1]) } else { None }
-    node.info().next_sibling = sibling
-    if node is List(children~, ..) {
-      set_next_sibling(children)
-    }
-  }
-}
-
-///|UUID(bff9623e-0b73-4488-8406-02eb0e47bf91)
-fn set_prev(nodes : ArrayView[Syntax], parent : Syntax?) -> Unit {
-  for i, node in nodes.iter2() {
-    let node_prev = if i == 0 { parent } else { Some(nodes[i - 1]) }
-    node.info().prev = node_prev
-    if node is List(children~, ..) {
-      set_prev(children, Some(node))
-    }
-  }
-}
-
-///|UUID(5ec8e3d9-1d14-4ff5-b122-f5217e1257ba)
-fn set_parent(nodes : ArrayView[Syntax], parent : Syntax?) -> Unit {
-  for node in nodes {
-    node.info().parent = parent
-    if node is List(children~, ..) {
-      set_parent(children, Some(node))
-    }
-  }
-}
-
-///|UUID(250cf6fb-1fdc-4850-b78f-69873899d674)
-fn set_num_ancestors(nodes : ArrayView[Syntax], num_ancestors : UInt32) -> Unit {
-  for node in nodes {
-    node.info().num_ancestors = num_ancestors
-    if node is List(children~, ..) {
-      set_num_ancestors(children, num_ancestors + 1)
+      init_info_on_side(children, next_id, Some(info.unique_id), depth + 1)
     }
   }
 }

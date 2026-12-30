@@ -210,7 +210,7 @@ fn helper_extraction_phase(
 fn exact_content_phase(state : AlignmentState) -> Unit {
   let old_roots = impl_roots(state.old_units)
   let new_roots = impl_roots(state.new_units)
-  @syntax.init_all_info(old_roots, new_roots)
+  @syntax.init_content_ids(old_roots, new_roots)
   let old_content_counts : @hashmap.HashMap[UInt32, Int32] = HashMap([])
   for i in 0..<state.old_units.length() {
     if !state.old_used.contains(i) {

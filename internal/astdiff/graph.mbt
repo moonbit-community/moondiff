@@ -28,8 +28,6 @@
 ///      ^              ^
 /// ```
 pub struct Vertex {
-  neighbours : Ref[Array[(Edge, Vertex)]?]
-  predecessor : Ref[(UInt32, Vertex)?]
   // TODO: experiment with storing SyntaxId only, and have a HashMap
   // from SyntaxId to Syntax.
   lhs_syntax : Syntax?
@@ -46,7 +44,7 @@ pub struct Vertex {
 /// at least a NovelFoo edge. Depending on the syntax nodes of the
 /// current `Vertex`, other edges may also be available.
 ///
-/// See `set_neighbours` for all the edges available for a given `Vertex`.
+/// See `Search::expand` for all the edges available for a given `Vertex`.
 #derive(Debug)
 pub enum Edge {
   /// Is this node just punctuation? We penalise this case,
@@ -244,8 +242,6 @@ fn Vertex::is_end(self : Vertex) -> Bool {
 #alias(new, pending_deprecated="Use `Vertex(...)` instead")
 pub fn Vertex::Vertex(lhs~ : Syntax?, rhs~ : Syntax?) -> Vertex {
   {
-    neighbours: Ref(None),
-    predecessor: Ref(None),
     lhs_syntax: lhs,
     rhs_syntax: rhs,
     parents: Stack::new(),
@@ -289,32 +285,6 @@ fn Edge::cost(self : Edge) -> UInt32 {
   }
 }
 
-///|UUID(2898523a-ab3c-40d8-83a2-2815eae2e728)
-fn allocate_if_new(v : Vertex, seen : HashMap[Vertex, Array[Vertex]]) -> Vertex {
-  if seen.get(v) is Some(existing) {
-    // Don't explore more than two possible parenthesis
-    // nestings for each syntax node pair.
-    if existing.last() is Some(allocated) && existing.length() >= 2 {
-      return allocated
-    }
-
-    // Otherwise, reuse an exact parenthesis-matching state when we have one.
-    for existing_node in existing {
-      if existing_node.parents == v.parents {
-        return existing_node
-      }
-    }
-    existing.push(v)
-    v
-  } else {
-    // Store at most two distinct delimiter-nesting states per vertex key.
-    let existing = Array(capacity=2)
-    existing.push(v)
-    seen[v] = existing
-    v
-  }
-}
-
 ///|UUID(a6e967c3-aeb7-453e-bf6e-f308ebcb3b08)
 /// Does this node look like punctuation?
 ///
@@ -336,7 +306,7 @@ fn pop_all_parents(
   lhs_parent_id : SyntaxId?,
   rhs_parent_id : SyntaxId?,
   parents : Stack[EnteredDelimiter],
-) -> (Syntax?, Syntax?, SyntaxId?, SyntaxId?, Stack[EnteredDelimiter]) {
+) -> Vertex {
   let mut lhs_node = lhs_node
   let mut rhs_node = rhs_node
   let mut lhs_parent_id = lhs_parent_id
@@ -349,7 +319,7 @@ fn pop_all_parents(
         // Continue from sibling of parent.
 
         lhs_node = lhs_parent.next_sibling()
-        lhs_parent_id = lhs_parent.parent().map(Syntax::id)
+        lhs_parent_id = lhs_parent.parent_id()
         parents = parents_next
         continue
       }
@@ -359,7 +329,7 @@ fn pop_all_parents(
         // Move to next after RHS parent.
         // Continue from sibling of parent.
         rhs_node = rhs_parent.next_sibling()
-        rhs_parent_id = rhs_parent.parent().map(Syntax::id)
+        rhs_parent_id = rhs_parent.parent_id()
         parents = parents_next
         continue
       }
@@ -372,31 +342,32 @@ fn pop_all_parents(
       if try_pop_both(parents) is Some((lhs_parent, rhs_parent, parents_next)) {
         lhs_node = lhs_parent.next_sibling()
         rhs_node = rhs_parent.next_sibling()
-        lhs_parent_id = lhs_parent.parent().map(Syntax::id)
-        rhs_parent_id = rhs_parent.parent().map(Syntax::id)
+        lhs_parent_id = lhs_parent.parent_id()
+        rhs_parent_id = rhs_parent.parent_id()
         parents = parents_next
         continue
       }
     }
     break
   }
-  (lhs_node, rhs_node, lhs_parent_id, rhs_parent_id, parents)
+  {
+    lhs_syntax: lhs_node,
+    rhs_syntax: rhs_node,
+    lhs_parent_id,
+    rhs_parent_id,
+    parents,
+  }
 }
 
 ///|UUID(7be0974c-4087-481f-8d2c-ccd2665fcdef)
-/// Compute the neighbours of `v` if we haven't previously done so,
-/// and write them to the .neighbours cell inside `v`.
-fn set_neighbours(
-  v : Vertex,
-  seen : HashMap[Vertex, Array[Vertex]],
+/// Relax each outgoing edge immediately. Keeping only incoming edges on
+/// search nodes avoids cycles and lets us discard unused alternatives.
+fn Search::expand(
+  self : Search,
+  current : SearchNode,
   budget : @computation.ScopeBudget,
 ) -> Unit raise @computation.ScopeLimitExceeded {
-  if v.neighbours.val is Some(_) {
-    return
-  }
-
-  // There are only seven pushes in this function, so that's sufficient.
-  let neighbours = Array(capacity=7)
+  let v = current.vertex
   if v.lhs_syntax is Some(lhs_syntax) && v.rhs_syntax is Some(rhs_syntax) {
     if lhs_syntax == rhs_syntax {
       let depth_difference = (lhs_syntax.num_ancestors().reinterpret_as_int() -
@@ -406,27 +377,17 @@ fn set_neighbours(
       let probably_punctuation = lhs_syntax.looks_like_punctuation()
 
       // Both nodes are equal, the happy case.
-      let (lhs_syntax, rhs_syntax, lhs_parent_id, rhs_parent_id, parents) = pop_all_parents(
+      let next = pop_all_parents(
         lhs_syntax.next_sibling(),
         rhs_syntax.next_sibling(),
         v.lhs_parent_id,
         v.rhs_parent_id,
         v.parents,
       )
-      let vertex = allocate_if_new(
-        {
-          neighbours: Ref(None),
-          predecessor: Ref(None),
-          lhs_syntax,
-          rhs_syntax,
-          parents,
-          lhs_parent_id,
-          rhs_parent_id,
-        },
-        seen,
-      )
-      neighbours.push(
-        (UnchangedNode(depth_difference~, probably_punctuation~), vertex),
+      self.relax(
+        current,
+        UnchangedNode(depth_difference~, probably_punctuation~),
+        next,
       )
     }
     if lhs_syntax
@@ -466,26 +427,14 @@ fn set_neighbours(
         // When we enter a list, we may need to immediately
         // pop several levels if the list has no children.
 
-        let (lhs_syntax, rhs_syntax, lhs_parent_id, rhs_parent_id, parents) = pop_all_parents(
+        let next = pop_all_parents(
           lhs_next,
           rhs_next,
           Some(lhs_syntax.id()),
           Some(rhs_syntax.id()),
           parents_next,
         )
-        let vertex = allocate_if_new(
-          {
-            neighbours: Ref(None),
-            predecessor: Ref(None),
-            lhs_syntax,
-            rhs_syntax,
-            parents,
-            lhs_parent_id,
-            rhs_parent_id,
-          },
-          seen,
-        )
-        neighbours.push((EnterUnchangedDelimiter(depth_difference~), vertex))
+        self.relax(current, EnterUnchangedDelimiter(depth_difference~), next)
       }
     }
     if lhs_syntax
@@ -507,26 +456,14 @@ fn set_neighbours(
         } else {
           ReplacedString(levenshtein_pct~)
         }
-        let (lhs_syntax, rhs_syntax, lhs_parent_id, rhs_parent_id, parents) = pop_all_parents(
+        let next = pop_all_parents(
           lhs_syntax.next_sibling(),
           rhs_syntax.next_sibling(),
           v.lhs_parent_id,
           v.rhs_parent_id,
           v.parents,
         )
-        let vertex = allocate_if_new(
-          {
-            neighbours: Ref(None),
-            predecessor: Ref(None),
-            lhs_syntax,
-            rhs_syntax,
-            parents,
-            lhs_parent_id,
-            rhs_parent_id,
-          },
-          seen,
-        )
-        neighbours.push((edge, vertex))
+        self.relax(current, edge, next)
       }
     }
   }
@@ -534,50 +471,26 @@ fn set_neighbours(
     match lhs_syntax {
       // Step over this novel atom.
       Atom(..) => {
-        let (lhs_syntax, rhs_syntax, lhs_parent_id, rhs_parent_id, parents) = pop_all_parents(
+        let next = pop_all_parents(
           lhs_syntax.next_sibling(),
           v.rhs_syntax,
           v.lhs_parent_id,
           v.rhs_parent_id,
           v.parents,
         )
-        let vertex = allocate_if_new(
-          {
-            neighbours: Ref(None),
-            predecessor: Ref(None),
-            lhs_syntax,
-            rhs_syntax,
-            parents,
-            lhs_parent_id,
-            rhs_parent_id,
-          },
-          seen,
-        )
-        neighbours.push((NovelAtomLHS, vertex))
+        self.relax(current, NovelAtomLHS, next)
       }
       List(children~, ..) => {
         let lhs_next = children.get(0)
         let parents_next = push_lhs_delimiter(v.parents, lhs_syntax)
-        let (lhs_syntax, rhs_syntax, lhs_parent_id, rhs_parent_id, parents) = pop_all_parents(
+        let next = pop_all_parents(
           lhs_next,
           v.rhs_syntax,
           Some(lhs_syntax.id()),
           v.rhs_parent_id,
           parents_next,
         )
-        let vertex = allocate_if_new(
-          {
-            neighbours: Ref(None),
-            predecessor: Ref(None),
-            lhs_syntax,
-            rhs_syntax,
-            parents,
-            lhs_parent_id,
-            rhs_parent_id,
-          },
-          seen,
-        )
-        neighbours.push((EnterNovelDelimiterLHS, vertex))
+        self.relax(current, EnterNovelDelimiterLHS, next)
       }
     }
   }
@@ -585,55 +498,30 @@ fn set_neighbours(
     match rhs_syntax {
       // Step over this novel atom.
       Atom(..) => {
-        let (lhs_syntax, rhs_syntax, lhs_parent_id, rhs_parent_id, parents) = pop_all_parents(
+        let next = pop_all_parents(
           v.lhs_syntax,
           rhs_syntax.next_sibling(),
           v.lhs_parent_id,
           v.rhs_parent_id,
           v.parents,
         )
-        let vertex = allocate_if_new(
-          {
-            neighbours: Ref(None),
-            predecessor: Ref(None),
-            lhs_syntax,
-            rhs_syntax,
-            parents,
-            lhs_parent_id,
-            rhs_parent_id,
-          },
-          seen,
-        )
-        neighbours.push((NovelAtomRHS, vertex))
+        self.relax(current, NovelAtomRHS, next)
       }
       // Step into this partially/fully novel list.
       List(children~, ..) => {
         let rhs_next = children.get(0)
         let parents_next = push_rhs_delimiter(v.parents, rhs_syntax)
-        let (lhs_syntax, rhs_syntax, lhs_parent_id, rhs_parent_id, parents) = pop_all_parents(
+        let next = pop_all_parents(
           v.lhs_syntax,
           rhs_next,
           v.lhs_parent_id,
           Some(rhs_syntax.id()),
           parents_next,
         )
-        let vertex = allocate_if_new(
-          {
-            neighbours: Ref(None),
-            predecessor: Ref(None),
-            lhs_syntax,
-            rhs_syntax,
-            parents,
-            lhs_parent_id,
-            rhs_parent_id,
-          },
-          seen,
-        )
-        neighbours.push((EnterNovelDelimiterRHS, vertex))
+        self.relax(current, EnterNovelDelimiterRHS, next)
       }
     }
   }
-  v.neighbours.val = Some(neighbours)
 }
 
 ///|UUID(7b58d72b-9364-4b33-bb47-a42cf8bfbf45)
