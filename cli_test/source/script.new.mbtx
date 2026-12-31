@@ -1,0 +1,11 @@
+----
+// Script dependencies
+// Keep versions pinned.
+import {
+  "moonbitlang/x@0.5.0",
+}
+----
+
+fn main {
+  println("new")
+}

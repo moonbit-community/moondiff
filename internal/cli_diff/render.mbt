@@ -244,7 +244,12 @@ fn render_section_fragment(
   let new_range = section_new_range(section)
   let old_base = old_range.map(range => range.start).unwrap_or(0)
   let new_base = new_range.map(range => range.start).unwrap_or(0)
-  let document = fragment.document.rebase(old_base, new_base)
+  let context = section_context(section)
+  let document = if section_index == 0 && context == "Frontmatter" {
+    mark_plain_changes(fragment.document)
+  } else {
+    fragment.document
+  }
   let buf = StringBuilder()
   buf.write_string(section_title(section_index, section))
   for fallback in fragment.fallbacks {
@@ -255,9 +260,9 @@ fn render_section_fragment(
       @terminal.render_document(
         section_label(old_label, old_range),
         section_label(new_label, new_range),
-        document,
+        document.rebase(old_base, new_base),
         options=terminal_options(options, old_line_count, new_line_count),
-        hunk_context=section_context(section),
+        hunk_context=context,
       ),
     )
   }
@@ -275,39 +280,42 @@ fn render_top_level_document(
 ) -> String {
   let buf = StringBuilder()
   let wrote = Ref(false)
-  for section_index in top.new_order {
-    guard top.sections.get(section_index) is Some(section) else { continue }
-    if section is Deleted(..) {
+  let mut wrote_deleted_title = false
+  fn append_section(
+    index : Int32,
+    section : @model.DiffSection,
+    deleted_declaration : Bool,
+  ) -> Unit {
+    let rendered = render_section_fragment(
+      old_label, new_label, index, section, options, old_line_count, new_line_count,
+    )
+    if rendered.is_empty() {
+      return
+    }
+    if deleted_declaration && !wrote_deleted_title {
+      append_rendered_section(buf, wrote, "Deleted declarations (old order):\n")
+      wrote_deleted_title = true
+    }
+    append_rendered_section(buf, wrote, rendered)
+  }
+  // A removed header precedes the body and stays outside the declaration list.
+  let deleted_header = top.sections
+    is [Deleted(old_context=Some("Frontmatter"), ..), ..]
+  if deleted_header {
+    append_section(0, top.sections[0], false)
+  }
+  for index in top.new_order {
+    guard top.sections.get(index) is Some(section) else { continue }
+    if section is (Matched(..) | Inserted(..)) {
+      append_section(index, section, false)
+    }
+  }
+  for index in top.old_order {
+    if deleted_header && index == 0 {
       continue
     }
-    let rendered = render_section_fragment(
-      old_label, new_label, section_index, section, options, old_line_count, new_line_count,
-    )
-    if !rendered.is_empty() {
-      append_rendered_section(buf, wrote, rendered)
-    }
-  }
-
-  let deleted : Array[Int32] = []
-  for section_index in top.old_order {
-    if top.sections.get(section_index) is Some(Deleted(..)) {
-      deleted.push(section_index)
-    }
-  }
-  if deleted.any(section_index => {
-      guard top.sections.get(section_index) is Some(section) else { false }
-      let fragment = section_fragment(section)
-      !fragment.document.hunks.is_empty() || !fragment.fallbacks.is_empty()
-    }) {
-    append_rendered_section(buf, wrote, "Deleted declarations (old order):\n")
-    for section_index in deleted {
-      guard top.sections.get(section_index) is Some(section) else { continue }
-      let rendered = render_section_fragment(
-        old_label, new_label, section_index, section, options, old_line_count, new_line_count,
-      )
-      if !rendered.is_empty() {
-        append_rendered_section(buf, wrote, rendered)
-      }
+    if top.sections.get(index) is Some(Deleted(..) as section) {
+      append_section(index, section, true)
     }
   }
   buf.to_string()
@@ -526,9 +534,14 @@ fn render_moonbit(
 }
 
 ///|
+fn is_moonbit_source(path : String) -> Bool {
+  path.has_suffix(".mbt") || path.has_suffix(".mbtx")
+}
+
+///|
 /// Calculate and render one CLI diff. Call MoonBit calculation only when both
-/// labels end in `.mbt`, or when `ignore_tests` is enabled and the shared path
-/// rule matches a test file. The core result still owns the displayed status
+/// labels end in `.mbt` or `.mbtx`, or when `ignore_tests` is enabled and either
+/// path matches a test file. The core result still owns the displayed status
 /// and ignore reason. Other pairs go directly to the canonical plain Patience
 /// line diff without MoonBit parsing. Semantic fragments are independently
 /// rebased before the terminal renderer receives each `HunkDocument`.
@@ -539,9 +552,8 @@ pub fn render(
   new_source : String,
   options~ : Options = Default::default(),
 ) -> String {
-  let old_is_moonbit = old_label.has_suffix(".mbt")
-  let new_is_moonbit = new_label.has_suffix(".mbt")
-  let moonbit_pair = old_is_moonbit && new_is_moonbit
+  let moonbit_pair = is_moonbit_source(old_label) &&
+    is_moonbit_source(new_label)
   if moonbit_pair ||
     (
       options.ignore_tests &&

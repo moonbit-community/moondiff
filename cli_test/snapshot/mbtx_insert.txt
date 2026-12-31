@@ -1,0 +1,10 @@
+[section #1 inserted] old absent; new lines 1-5 · Frontmatter
+[34m--- cli_test/source/script.mbt[39m
+[34m+++ cli_test/source/script.old.mbtx: lines 1-5[39m
+@@ -0,0 +1,5 @@ Frontmatter
+[90m.[39m  [32m1[39m [32m[1m----[22m[39m
+[90m.[39m  [32m2[39m [32m[1mimport {[22m[39m
+[90m.[39m  [32m3[39m [32m[1m  "moonbitlang/x@0.4.0",[22m[39m
+[90m.[39m  [32m4[39m [32m[1m}[22m[39m
+[90m.[39m  [32m5[39m [32m[1m----[22m[39m
+

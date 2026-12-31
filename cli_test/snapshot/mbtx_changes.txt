@@ -1,0 +1,22 @@
+[section #1 matched] old lines 1-5; new lines 1-7 · Frontmatter
+[34m--- cli_test/source/script.old.mbtx: lines 1-5[39m
+[34m+++ cli_test/source/script.new.mbtx: lines 1-7[39m
+@@ -1,5 +1,7 @@ Frontmatter
+ [90m1[39m  [90m1[39m ----
+[90m..[39m  [32m2[39m [32m[1m// Script dependencies[22m[39m
+[90m..[39m  [32m3[39m [32m[1m// Keep versions pinned.[22m[39m
+ [90m2[39m  [90m4[39m import {
+ [31m3[39m [90m..[39m [90m  [39m[31m[1m"moonbitlang/x@0.4.0",[22m[39m
+[90m..[39m  [32m5[39m [90m  [39m[32m[1m"moonbitlang/x@0.5.0",[22m[39m
+ [90m4[39m  [90m6[39m }
+ [90m5[39m  [90m7[39m ----
+
+[section #2 matched] old lines 7-9; new lines 9-11 · fn main {
+[34m--- cli_test/source/script.old.mbtx: lines 7-9[39m
+[34m+++ cli_test/source/script.new.mbtx: lines 9-11[39m
+@@ -7,3 +9,3 @@ fn main {
+ [90m7[39m  [90m9[39m fn main {
+ [31m8[39m [90m..[39m [90m  println("[39m[31m[1mold[22m[39m[90m")[39m
+[90m..[39m [32m10[39m [90m  println("[39m[32m[1mnew[22m[39m[90m")[39m
+ [90m9[39m [90m11[39m }
+

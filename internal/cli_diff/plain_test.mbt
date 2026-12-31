@@ -271,3 +271,18 @@ test "plain color preserves word refinement and a context-only old side" {
     ),
   )
 }
+
+///|
+test "a script compared to a non-MoonBit file stays on line diff" {
+  let old = "---\n// old\n---\nfn broken("
+  let new = "---\n// new\n---\nfn broken("
+  let options = @cli_diff.Options(ignore_comments=true, ignore_tests=true)
+  for (a, b) in [("a.mbtx", "b.txt"), ("a.txt", "b.mbtx")] {
+    let rendered = @cli_diff.render(a, old, b, new, options~)
+    assert_true(
+      rendered.has_prefix("--- \{a}\n+++ \{b}\n@@ -1,4 +1,4 @@\n"),
+      msg=rendered,
+    )
+    assert_true(rendered.contains("2 . // old\n. 2 // new"), msg=rendered)
+  }
+}
