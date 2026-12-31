@@ -37,7 +37,7 @@ test "render renders structural changes with negative context as zero" {
     old_source,
     "new.mbt",
     new_source,
-    options=@cli_diff.Options::new(context_lines=-2),
+    options=@cli_diff.Options(context_lines=-2),
   )
   assert_true(result.contains("let value = 1"))
   assert_true(result.contains("let value = 2"))
@@ -75,7 +75,7 @@ test "render colors file headers blue" {
     old_source,
     "new.mbt",
     new_source,
-    options=@cli_diff.Options::new(use_color=true),
+    options=@cli_diff.Options(use_color=true),
   )
   assert_true(
     result.contains(
@@ -99,7 +99,7 @@ test "render shows partial rhs highlight for wrapped call" {
     old_source,
     "new.mbt",
     new_source,
-    options=@cli_diff.Options::new(use_color=true),
+    options=@cli_diff.Options(use_color=true),
   )
   assert_true(
     result.contains(
@@ -129,7 +129,7 @@ test "render colors line numbers without prefix backgrounds or separators" {
     old_source,
     "new.mbt",
     new_source,
-    options=@cli_diff.Options::new(use_color=true),
+    options=@cli_diff.Options(use_color=true),
   )
 
   assert_true(
@@ -267,7 +267,7 @@ test "render highlights only changed word inside string literal" {
     old_source,
     "new.mbt",
     new_source,
-    options=@cli_diff.Options::new(use_color=true),
+    options=@cli_diff.Options(use_color=true),
   )
   assert_true(
     result.contains(
@@ -292,7 +292,7 @@ test "render does not highlight unchanged trailing delimiter at line end" {
     old_source,
     "new.mbt",
     new_source,
-    options=@cli_diff.Options::new(use_color=true),
+    options=@cli_diff.Options(use_color=true),
   )
   assert_true(
     result.contains(
@@ -439,7 +439,7 @@ test "render falls back to single-definition tokdiff for graph limit" {
     old_source,
     "new.mbt",
     new_source,
-    options=@cli_diff.Options::new(graph_limit=0),
+    options=@cli_diff.Options(graph_limit=0),
   )
 
   assert_true(
@@ -459,7 +459,7 @@ test "render uses whole-document tokdiff for root graph limit" {
     "test {\n  inspect(old_value)\n}",
     "new.mbt",
     "test {\n  inspect(new_value)\n}",
-    options=@cli_diff.Options::new(graph_limit=0),
+    options=@cli_diff.Options(graph_limit=0),
   )
   assert_true(
     result.has_prefix(
@@ -483,7 +483,7 @@ test "render reports pure comment changes as empty when ignored" {
     old_source,
     "new.mbt",
     new_source,
-    options=@cli_diff.Options::new(ignore_comments=true),
+    options=@cli_diff.Options(ignore_comments=true),
   )
   assert_eq(
     result, "--- old.mbt\n+++ new.mbt\nNo changes besides comments or blank lines.\n",
@@ -497,7 +497,7 @@ test "render reports blank-line and final-newline changes as empty when ignored"
     "fn stable() -> Int { 1 }",
     "new.mbt",
     "fn stable() -> Int { 1 }\n\n\t\n\u{2003}",
-    options=@cli_diff.Options::new(ignore_comments=true),
+    options=@cli_diff.Options(ignore_comments=true),
   )
   assert_eq(
     result, "--- old.mbt\n+++ new.mbt\nNo changes besides comments or blank lines.\n",
@@ -511,7 +511,7 @@ test "parser fallback reports ignored blank-line changes with the shared empty s
     "fn broken( {\n",
     "new.mbt",
     "fn broken( {\n\u{3000}\n",
-    options=@cli_diff.Options::new(ignore_comments=true),
+    options=@cli_diff.Options(ignore_comments=true),
   )
   assert_eq(
     result, "--- old.mbt\n+++ new.mbt\nNo changes besides comments or blank lines.\n",
@@ -535,7 +535,7 @@ test "render keeps ignored comments neutral around code changes" {
     old_source,
     "new.mbt",
     new_source,
-    options=@cli_diff.Options::new(ignore_comments=true, use_color=true),
+    options=@cli_diff.Options(ignore_comments=true, use_color=true),
   )
   assert_true(result.contains("old docs"), msg=result)
   assert_true(result.contains("new docs"), msg=result)
@@ -566,7 +566,7 @@ test "render does not treat slashes inside strings as comments" {
     "fn url() -> String { \"https://old.example/a//b\" }",
     "new.mbt",
     "fn url() -> String { \"https://new.example/a//b\" }",
-    options=@cli_diff.Options::new(ignore_comments=true),
+    options=@cli_diff.Options(ignore_comments=true),
   )
   assert_false(result.contains("No changes besides comments or blank lines."))
   assert_true(result.contains("https://old.example/a//b"))
@@ -587,7 +587,7 @@ test "render ignores UUID and block separator comment changes" {
     old_source,
     "new.mbt",
     new_source,
-    options=@cli_diff.Options::new(ignore_comments=true),
+    options=@cli_diff.Options(ignore_comments=true),
   )
   assert_true(result.contains("No changes besides comments or blank lines."))
 }
@@ -599,7 +599,7 @@ test "parser fallback applies comment filtering in tokdiff" {
     "fn broken( { old_value // old comment",
     "new.mbt",
     "fn broken( { new_value // new comment",
-    options=@cli_diff.Options::new(ignore_comments=true, use_color=true),
+    options=@cli_diff.Options(ignore_comments=true, use_color=true),
   )
   assert_true(result.has_prefix("note: fallback to tokdiff"))
   assert_true(result.contains("old comment"), msg=result)
@@ -655,7 +655,7 @@ test "non terminate" {
     old,
     "new.mbt",
     new,
-    options=@cli_diff.Options::new(),
+    options=@cli_diff.Options(),
   )
   assert_true(
     result.contains(
@@ -711,7 +711,7 @@ test "render highlights inserted dot access and dot call from the dot" {
       #|  obj.field
       #|}
     ),
-    options=@cli_diff.Options::new(use_color=true),
+    options=@cli_diff.Options(use_color=true),
   )
   assert_true(
     field_result.contains(
@@ -732,7 +732,7 @@ test "render highlights inserted dot access and dot call from the dot" {
       #|  obj.method()
       #|}
     ),
-    options=@cli_diff.Options::new(use_color=true),
+    options=@cli_diff.Options(use_color=true),
   )
   assert_true(
     call_result.contains(

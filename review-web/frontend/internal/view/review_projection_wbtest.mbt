@@ -115,8 +115,8 @@ test "same-line projection uses the first expanded matched inserted or deleted s
             home: test_home_state(),
             viewed: test_viewed_state(),
             input: "",
-            navigation: @application.NavigationState::new(),
-            access: @application.SnapshotAccess::new(),
+            navigation: @application.NavigationState(),
+            access: @application.SnapshotAccess(),
             generation: 1,
             view_mode: mode,
             diff_algorithm: algorithm,
@@ -130,12 +130,12 @@ test "same-line projection uses the first expanded matched inserted or deleted s
             reading_recovery: None,
             reading_recovery_serial: 0,
             reading_recovery_blocked: false,
-            sign_in_dialog: @application.SignInDialog::new(),
+            sign_in_dialog: @application.SignInDialog(),
             restore_pending: false,
             recovering_session: false,
             last_authenticated_user_id: None,
             pull_merge: test_pull_merge_state(),
-            review: @comments.Session::new(),
+            review: @comments.Session(),
             range: None,
           }
           let projection = review_projection(view, model)
@@ -174,7 +174,7 @@ test "interleaved same-line deletions share the first visible comment and editor
     }
     let reference = @github.commit_reference("owner", "repo", "head")
     let (session, _) = @comments.update(
-      @comments.Session::new(enabled=true),
+      @comments.Session(enabled=true),
       ContextChanged({
         generation: 1,
         route: Some(reference),
@@ -366,7 +366,7 @@ test "projection source identity does not depend on hunk headings" {
   }
   let reference = @github.commit_reference("owner", "repo", "head")
   let (session, _) = @comments.update(
-    @comments.Session::new(enabled=true),
+    @comments.Session(enabled=true),
     ContextChanged({
       generation: 1,
       route: Some(reference),
@@ -443,8 +443,8 @@ test "projection omits collapsed filtered and structural-placeholder documents" 
       home: test_home_state(),
       viewed: test_viewed_state(),
       input: "",
-      navigation: @application.NavigationState::new(),
-      access: @application.SnapshotAccess::new(),
+      navigation: @application.NavigationState(),
+      access: @application.SnapshotAccess(),
       generation: 1,
       view_mode: Split,
       diff_algorithm: algorithm,
@@ -458,12 +458,12 @@ test "projection omits collapsed filtered and structural-placeholder documents" 
       reading_recovery: None,
       reading_recovery_serial: 0,
       reading_recovery_blocked: false,
-      sign_in_dialog: @application.SignInDialog::new(),
+      sign_in_dialog: @application.SignInDialog(),
       restore_pending: false,
       recovering_session: false,
       last_authenticated_user_id: None,
       pull_merge: test_pull_merge_state(),
-      review: @comments.Session::new(),
+      review: @comments.Session(),
       range: None,
     }
     let projection = review_projection(view, model)
@@ -472,12 +472,12 @@ test "projection omits collapsed filtered and structural-placeholder documents" 
     let html = render_test_html(() => {
       @html.div(
         class="file-list",
-        RegionProjection::new()
+        RegionProjection()
         .inputs(model)
         .filter_map(entry => {
           let (_, input) = entry
           match input {
-            File(_) => Some(region_view(input, emit, FileDerivation::new()))
+            File(_) => Some(region_view(input, emit, FileDerivation()))
             _ => None
           }
         }),
@@ -497,7 +497,7 @@ test "source rows precede both sides of discussion and the selected editor" {
   }
   let reference = @github.commit_reference("owner", "repo", "head")
   let (session, _) = @comments.update(
-    @comments.Session::new(enabled=true),
+    @comments.Session(enabled=true),
     ContextChanged({
       generation: 1,
       route: Some(reference),

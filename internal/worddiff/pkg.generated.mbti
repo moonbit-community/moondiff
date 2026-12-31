@@ -20,7 +20,6 @@ pub struct RefinementBudget {
   remaining_characters : @ref.Ref[UInt32]
   remaining_tokens : @ref.Ref[UInt32]
 }
-#alias(new, pending_deprecated)
 pub fn RefinementBudget::RefinementBudget(line_character_limit? : UInt32, character_limit? : UInt32, token_limit? : UInt32) -> Self
 
 // Type aliases

@@ -117,7 +117,7 @@ test "snapshot freshness and identity checks gate comments, deletion, Viewed and
   }
   assert_false(writes_allowed(identity))
   let confirmed = home_step(
-    { ..editing, access: SnapshotAccess::new(), },
+    { ..editing, access: SnapshotAccess(), },
     Review(SubmitDraft),
   )
   assert_true(confirmed.review.submission() is Some(PostingIssue))
@@ -239,7 +239,7 @@ test "a persisted Viewed toggle waits for identity confirmation before sending" 
     deferred.viewed.files[0].pending
     is Some({ deferred: true, stored: false, .. }),
   )
-  let confirmed = { ..deferred, access: SnapshotAccess::new(), }
+  let confirmed = { ..deferred, access: SnapshotAccess(), }
   let sent = update_viewed(
       confirmed,
       Stored(confirmed.viewed.epoch, 0, operation.record, true),

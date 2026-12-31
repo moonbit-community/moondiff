@@ -82,8 +82,8 @@ pub(all) struct Model {
 fn initial_model() -> Model {
   {
     input: "",
-    navigation: NavigationState::new(),
-    access: SnapshotAccess::new(),
+    navigation: NavigationState(),
+    access: SnapshotAccess(),
     page_visible: true,
     pull_sources: None,
     source_pause: None,
@@ -100,7 +100,7 @@ fn initial_model() -> Model {
     reading_recovery: None,
     reading_recovery_serial: 0,
     reading_recovery_blocked: false,
-    sign_in_dialog: SignInDialog::new(),
+    sign_in_dialog: SignInDialog(),
     restore_pending: false,
     recovering_session: false,
     last_authenticated_user_id: None,
@@ -114,5 +114,5 @@ fn initial_model() -> Model {
 
 ///|
 fn initial_review_state() -> Session {
-  @comments.Session::new(enabled=true)
+  @comments.Session(enabled=true)
 }

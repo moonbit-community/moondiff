@@ -55,7 +55,7 @@ fn terminal_options(
   old_max_line : Int32,
   new_max_line : Int32,
 ) -> @terminal.RenderOptions {
-  @terminal.RenderOptions::new(
+  @terminal.RenderOptions(
     use_color=options.use_color,
     old_max_line~,
     new_max_line~,
@@ -73,7 +73,7 @@ fn render_empty_state(
     old_label,
     new_label,
     { hunks: [], },
-    options=@terminal.RenderOptions::new(use_color=options.use_color),
+    options=@terminal.RenderOptions(use_color=options.use_color),
   ) +
   message
 }

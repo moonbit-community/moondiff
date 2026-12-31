@@ -10,7 +10,7 @@ fn test_mount() -> Mount {
     revision: 3,
     committed: 0,
     input: None,
-    cache: Some(@view.FileDerivation::new()),
+    cache: Some(@view.FileDerivation()),
     app: None,
     scheduler: None,
     paint_scheduler: None,

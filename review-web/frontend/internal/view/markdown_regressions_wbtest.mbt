@@ -224,7 +224,7 @@ test "mounted descriptions and comment types isolate footnotes and escape raw HT
   defer remove_view_fixture(id)
   let source = "<details>Readable body</details>\n\nFirst[^note], repeat[^note].\n\n[^note]: [Source](#source)."
   let markdown = image_test_context()
-  let review = @comments.Session::new().read_view()
+  let review = @comments.Session().read_view()
   @rabbita.new(() => {
     let bodies = [pull_body_view(Some(source), None, generation=0, markdown~)]
     for

@@ -105,7 +105,7 @@ test "Unified neutral pairs show new source and syntax with both original line n
           Map::from_array(
             unified_review_line(
               row,
-              @comments.Session::new().read_view(),
+              @comments.Session().read_view(),
               emit,
               highlights~,
               change_block=7,
@@ -157,11 +157,7 @@ test "Unified keeps unrefined changed unpaired and ignored source rows separate"
       @html.table([
         @html.tbody(
           Map::from_array(
-            unified_review_line(
-              selected,
-              @comments.Session::new().read_view(),
-              emit,
-            ),
+            unified_review_line(selected, @comments.Session().read_view(), emit),
           ),
         ),
       ])

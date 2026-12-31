@@ -2,7 +2,7 @@
 fn session_fixture() -> Session {
   let view = review_test_view(target=Commit("head"))
   let (session, _) = update(
-    Session::new(enabled=true),
+    Session(enabled=true),
     ContextChanged({
       generation: 7,
       route: Some(view.reference),

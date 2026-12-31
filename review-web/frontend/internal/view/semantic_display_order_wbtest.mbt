@@ -134,7 +134,7 @@ test "hidden anchors and collapsed sections retain display order and stable iden
             top,
             mode,
             false,
-            @comments.Session::new().read_view(),
+            @comments.Session().read_view(),
             emit,
           )
         })

@@ -31,7 +31,7 @@ fn pending_review_session(bundle : ApiCommentBundle) -> Session {
   let pull = pending_review_pull()
   let view = { ..base, pull_snapshot: Some(pull), }
   let session = update(
-      Session::new(enabled=true),
+      Session(enabled=true),
       ContextChanged({
         generation: 7,
         route: Some(view.reference),

@@ -142,7 +142,7 @@ fn mark_syntax_with_budget(
     .min(graph_limit)
     .min(MAX_INITIAL_VERTICES)
     .reinterpret_as_int()
-  let start = Vertex::new(lhs=lhs_syntax, rhs=rhs_syntax)
+  let start = Vertex(lhs=lhs_syntax, rhs=rhs_syntax)
   match
     shortest_path_with_budget(
       start,

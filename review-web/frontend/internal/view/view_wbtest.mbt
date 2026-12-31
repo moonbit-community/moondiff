@@ -389,7 +389,7 @@ test "test file notices follow diff results and preserve source load states" {
         AstAlgorithm,
         false,
         true,
-        @comments.Session::new().read_view(),
+        @comments.Session().read_view(),
         emit,
       )
     })
@@ -473,7 +473,7 @@ test "AST structural-empty view preserves section fallback notices" {
       AstAlgorithm,
       false,
       false,
-      @comments.Session::new().read_view(),
+      @comments.Session().read_view(),
       emit,
     )
   })
@@ -521,7 +521,7 @@ test "AST structural-empty view without fallback keeps its original DOM" {
       AstAlgorithm,
       false,
       false,
-      @comments.Session::new().read_view(),
+      @comments.Session().read_view(),
       emit,
     )
   })
@@ -571,7 +571,7 @@ test "same-line declarations retain every modified inserted and deleted section"
             top,
             mode,
             false,
-            @comments.Session::new().read_view(),
+            @comments.Session().read_view(),
             emit,
           )
         })

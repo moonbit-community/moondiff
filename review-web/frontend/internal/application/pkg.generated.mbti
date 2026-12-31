@@ -295,7 +295,6 @@ pub(all) struct NavigationState {
   routes : Map[String, RouteMemory]
   pages : Array[ReadyPage]
 }
-#alias(new, pending_deprecated)
 pub fn NavigationState::NavigationState() -> Self
 #deprecated
 pub fn NavigationState::equal(Self, Self) -> Bool
@@ -505,7 +504,6 @@ pub(all) struct SignInDialog {
   revision : Int32
   entry : SignInEntry?
 }
-#alias(new, pending_deprecated)
 pub fn SignInDialog::SignInDialog() -> Self
 #deprecated
 pub fn SignInDialog::equal(Self, Self) -> Bool
@@ -531,7 +529,6 @@ pub(all) struct SnapshotAccess {
   reload_requested : Bool
   waiting_for_viewed : Bool
 }
-#alias(new, pending_deprecated)
 pub fn SnapshotAccess::SnapshotAccess() -> Self
 
 #derive(Eq)

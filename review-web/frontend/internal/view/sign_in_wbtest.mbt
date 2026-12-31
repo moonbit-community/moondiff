@@ -53,7 +53,7 @@ test "anonymous PR gutters offer sign-in only on anchored lines" {
       @github.commit_reference("owner", "repo", "head")
     }
     let session = @comments.update(
-        @comments.Session::new(),
+        @comments.Session(),
         ContextChanged({
           generation: 1,
           route: Some(reference),

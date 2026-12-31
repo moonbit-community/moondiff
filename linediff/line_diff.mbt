@@ -202,5 +202,5 @@ pub fn line_diff(
   new~ : ArrayView[String],
   context~ : Int32 = 3,
 ) -> @model.HunkDocument {
-  line_diff_with_budget(old, new, context, @worddiff.RefinementBudget::new())
+  line_diff_with_budget(old, new, context, @worddiff.RefinementBudget())
 }

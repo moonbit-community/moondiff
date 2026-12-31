@@ -450,7 +450,7 @@ test "a commit snapshot arriving after its comments enables line authoring" {
     route: Some(reference),
     phase: LoadingPullCommitMetadata(reference~),
   }
-  let session = comment_session_context(@comments.Session::new(enabled=true), {
+  let session = comment_session_context(@comments.Session(enabled=true), {
     generation: loading.generation,
     route: Some(reference),
     snapshot: None,

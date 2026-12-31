@@ -100,7 +100,7 @@ test "word refinement enforces UTF-16 line length boundaries" {
   assert_true(@worddiff.refine_line(at_limit + "x", "x") is None)
   assert_true(@worddiff.refine_line("x", at_limit + "x") is None)
 
-  let emoji_exact = @worddiff.RefinementBudget::new(
+  let emoji_exact = @worddiff.RefinementBudget(
     line_character_limit=2,
     character_limit=4,
     token_limit=2,
@@ -108,7 +108,7 @@ test "word refinement enforces UTF-16 line length boundaries" {
   assert_true(
     @worddiff.refine_line("😀", "😀", budget=emoji_exact) is Some(_),
   )
-  let emoji_over = @worddiff.RefinementBudget::new(
+  let emoji_over = @worddiff.RefinementBudget(
     line_character_limit=1,
     character_limit=4,
     token_limit=2,
@@ -118,7 +118,7 @@ test "word refinement enforces UTF-16 line length boundaries" {
 
 ///|
 test "shared character and token budgets accept exact totals" {
-  let characters = @worddiff.RefinementBudget::new(
+  let characters = @worddiff.RefinementBudget(
     line_character_limit=10,
     character_limit=6,
     token_limit=4,
@@ -126,7 +126,7 @@ test "shared character and token budgets accept exact totals" {
   assert_true(@worddiff.refine_line("abc", "def", budget=characters) is Some(_))
   assert_true(@worddiff.refine_line("a", "b", budget=characters) is None)
 
-  let tokens = @worddiff.RefinementBudget::new(
+  let tokens = @worddiff.RefinementBudget(
     line_character_limit=10,
     character_limit=100,
     token_limit=6,
@@ -137,7 +137,7 @@ test "shared character and token budgets accept exact totals" {
 
 ///|
 test "failed pair charges are atomic so later small refinements can run" {
-  let characters = @worddiff.RefinementBudget::new(
+  let characters = @worddiff.RefinementBudget(
     line_character_limit=10,
     character_limit=5,
     token_limit=2,
@@ -145,7 +145,7 @@ test "failed pair charges are atomic so later small refinements can run" {
   assert_true(@worddiff.refine_line("abc", "def", budget=characters) is None)
   assert_true(@worddiff.refine_line("a", "b", budget=characters) is Some(_))
 
-  let tokens = @worddiff.RefinementBudget::new(
+  let tokens = @worddiff.RefinementBudget(
     line_character_limit=10,
     character_limit=100,
     token_limit=5,

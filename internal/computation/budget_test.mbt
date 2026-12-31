@@ -1,6 +1,6 @@
 ///|
 test "matrix charges stop before multiplication or allocation" {
-  let budget = @computation.ScopeBudget::new(6)
+  let budget = @computation.ScopeBudget(6)
   budget.charge_matrix(2, 3, TopLevelAlignment)
   try budget.charge_matrix(1, 1, SyntaxMatching) catch {
     ScopeLimitExceeded(stage~, limit~) => {
@@ -11,7 +11,7 @@ test "matrix charges stop before multiplication or allocation" {
     _ => fail("expected the budget to be exhausted")
   }
 
-  let tiny = @computation.ScopeBudget::new(1)
+  let tiny = @computation.ScopeBudget(1)
   try
     tiny.charge_matrix(2_000_000_000, 2_000_000_000, IntralineMatching)
   catch {

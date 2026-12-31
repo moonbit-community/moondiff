@@ -278,7 +278,6 @@ pub struct Session {
   deletion : CommentDeletion?
   // private fields
 }
-#alias(new, pending_deprecated)
 pub fn Session::Session(enabled? : Bool) -> Self
 pub fn Session::blocks_navigation(Self) -> Bool
 pub fn Session::comment_version(Self) -> Int32

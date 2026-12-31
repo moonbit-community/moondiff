@@ -66,7 +66,7 @@ fn DiffPipelineContext::new(
     graph_limit,
     scope_limit,
     ignore_comments,
-    budget: @computation.ScopeBudget::new(scope_limit),
+    budget: @computation.ScopeBudget(scope_limit),
   }
 }
 
@@ -79,7 +79,7 @@ fn DiffPipelineContext::fresh_scope(self : Self) -> Self {
     graph_limit: self.graph_limit,
     scope_limit: self.scope_limit,
     ignore_comments: self.ignore_comments,
-    budget: @computation.ScopeBudget::new(self.scope_limit),
+    budget: @computation.ScopeBudget(self.scope_limit),
   }
 }
 

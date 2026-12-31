@@ -117,7 +117,7 @@ fn render_cli_diff(
     old_source,
     options.new_path,
     new_source,
-    options=@cli_diff.Options::new(
+    options=@cli_diff.Options(
       graph_limit~,
       context_lines=3,
       use_color=options.use_color,

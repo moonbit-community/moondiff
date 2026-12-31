@@ -28,7 +28,6 @@ pub struct RefinementBudget {
 /// Construct a word-refinement budget. Callers normally use the defaults;
 /// smaller limits are accepted so internal tests can exercise exact budget
 /// boundaries without building large documents.
-#alias(new, pending_deprecated="Use `RefinementBudget(...)` instead")
 pub fn RefinementBudget::RefinementBudget(
   line_character_limit~ : UInt32 = DEFAULT_LINE_CHARACTER_LIMIT,
   character_limit~ : UInt32 = DEFAULT_DOCUMENT_CHARACTER_LIMIT,
@@ -175,11 +174,7 @@ pub fn refine_line(
   new : String,
   budget? : RefinementBudget,
 ) -> (Array[@model.DiffSegment], Array[@model.DiffSegment])? {
-  let budget = if budget is Some(budget) {
-    budget
-  } else {
-    RefinementBudget::new()
-  }
+  let budget = if budget is Some(budget) { budget } else { RefinementBudget() }
   let old_length = old.length()
   let new_length = new.length()
   if !budget.charge_characters(old_length, new_length) {

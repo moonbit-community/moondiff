@@ -13,7 +13,7 @@ test "CLI ignores test file pairs before mixed-type and dev null dispatch" {
     let old = if old_path == "/dev/null" { "" } else { "fn broken( {" }
     let new = if new_path == "/dev/null" { "" } else { "fn broken( [" }
     for ignore_comments in [false, true] {
-      let options = @cli_diff.Options::new(ignore_tests=true, ignore_comments~)
+      let options = @cli_diff.Options(ignore_tests=true, ignore_comments~)
       assert_eq(
         @cli_diff.render(old_path, old, new_path, new, options~),
         "--- \{old_path}\n+++ \{new_path}\nTest file comparison ignored (--ignore-tests).\n",
@@ -67,7 +67,7 @@ test "mixed ordinary file pairs retain plain output when filters are enabled" {
           old,
           new_path,
           new,
-          options=@cli_diff.Options::new(ignore_tests=true, ignore_comments~),
+          options=@cli_diff.Options(ignore_tests=true, ignore_comments~),
         )
         assert_eq(actual, expected)
       }

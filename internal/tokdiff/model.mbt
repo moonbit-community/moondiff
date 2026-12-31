@@ -503,6 +503,6 @@ pub fn diff(
     context,
     line_cleanup,
     ignore_comments,
-    @worddiff.RefinementBudget::new(),
+    @worddiff.RefinementBudget(),
   )
 }

@@ -34,7 +34,7 @@ fn receipt_test_session(
   let reference = @github.pull_reference("owner", "repo", "17")
   let pull = receipt_test_pull()
   let session = @comments.update(
-      @comments.Session::new(enabled=true),
+      @comments.Session(enabled=true),
       ContextChanged({
         generation: 3,
         route: Some(reference),

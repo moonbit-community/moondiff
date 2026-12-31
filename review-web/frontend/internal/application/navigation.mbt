@@ -64,7 +64,6 @@ pub(all) struct ReadyPage {
 }
 
 ///|
-#alias(new, pending_deprecated="Use `NavigationState(...)` instead")
 pub fn NavigationState::NavigationState() -> NavigationState {
   {
     entry: { id: "initial", sequence: 0, path: "/", },
@@ -94,7 +93,7 @@ fn read_history_entry() -> HistoryEntry? {
 
 ///|
 fn initialize_navigation() -> NavigationState {
-  let initial = NavigationState::new()
+  let initial = NavigationState()
   guard @browser.has_window() else { return initial }
   let path = @url.parse(browser_current_url()).path catch { _ => "/" }
   let entry = read_history_entry().unwrap_or({
