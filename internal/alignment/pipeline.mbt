@@ -1,9 +1,4 @@
 ///|
-fn parse_source(source : String, name~ : String = "") -> @cst.ParseResult {
-  @cst.parse_structure(normalize_lone_cr(source), name~)
-}
-
-///|
 // The lexer rejects lone CR. Keep CRLF intact so source offsets stay valid.
 fn normalize_lone_cr(source : String) -> String {
   if !source.contains_char('\r') {
@@ -215,53 +210,81 @@ fn calculate_diff_document_with_scope_limit(
   if old_source == new_source {
     return { document: whole_document(empty_document()), status: Identical, }
   }
-  let old_parse = parse_source(old_source, name=old_name)
-  let new_parse = parse_source(new_source, name=new_name)
+  let old_layout = source_layout(old_source, name=old_name)
+  let new_layout = source_layout(new_source, name=new_name)
+  let body = calculate_body_diff(
+    old_layout, new_layout, context, graph_limit, ignore_comments, scope_limit, ignore_tests,
+    mode,
+  )
+  if old_layout.header_lines == 0 && new_layout.header_lines == 0 {
+    return body
+  }
+  combine_script_diff(old_layout, new_layout, body, context)
+}
+
+///|
+fn calculate_body_diff(
+  old_layout : SourceLayout,
+  new_layout : SourceLayout,
+  context : Int32,
+  graph_limit : UInt32,
+  ignore_comments : Bool,
+  scope_limit : UInt32,
+  ignore_tests : Bool,
+  mode : AlignedDiffMode,
+) -> DetailedDiffResult {
+  let old_body = old_layout.body_text()
+  let new_body = new_layout.body_text()
+  if (old_layout.header_lines > 0 || new_layout.header_lines > 0) &&
+    old_body == new_body {
+    return {
+      document: whole_document(empty_document()),
+      status: NoStructuralChanges,
+    }
+  }
+  let old_parse = old_layout.parse_body()
+  let new_parse = new_layout.parse_body()
   let old_reports = old_parse.diagnostics_view()
   let new_reports = new_parse.diagnostics_view()
   let parse_detail = parse_fallback_detail(old_reports, new_reports)
-  let comment_document = if ignore_comments {
-    Some(lexical_source_document(old_source, new_source, context, true))
-  } else {
-    None
-  }
-  if comment_document is Some(document) && document.hunks.is_empty() {
-    return { document: whole_document(document), status: IgnoredOnly, }
-  }
-  if parse_detail is Some(detail) {
-    let document = if comment_document is Some(document) {
-      document
-    } else {
-      lexical_source_document(old_source, new_source, context, false)
-    }
-    let reason : FallbackReason = ParseError(
-      sides=parse_error_sides(old_reports, new_reports),
-      detail~,
+  if ignore_comments || parse_detail is Some(_) {
+    let document = lexical_source_document(
+      old_body.to_owned(),
+      new_body.to_owned(),
+      context,
+      ignore_comments,
     )
-    return {
-      document: whole_document(document, fallback=reason),
-      status: Changed,
+    if ignore_comments && document.hunks.is_empty() {
+      return { document: whole_document(document), status: IgnoredOnly, }
+    }
+    if parse_detail is Some(detail) {
+      let reason : FallbackReason = ParseError(
+        sides=parse_error_sides(old_reports, new_reports),
+        detail~,
+      )
+      return {
+        document: whole_document(document, fallback=reason),
+        status: Changed,
+      }
     }
   }
   let old_collection = collect_impl_units_detailed(
-    old_source,
+    old_layout.source,
     old_parse.root(),
     ignore_tests,
   )
   let new_collection = collect_impl_units_detailed(
-    new_source,
+    new_layout.source,
     new_parse.root(),
     ignore_tests,
   )
-  let old_view = @diff_ignore.SourceView::from_source(
-    old_source,
-    ignored_ranges=old_collection.ignored_tests,
-    ignore_comments~,
+  let old_view = old_layout.body_view(
+    old_collection.ignored_tests,
+    ignore_comments,
   )
-  let new_view = @diff_ignore.SourceView::from_source(
-    new_source,
-    ignored_ranges=new_collection.ignored_tests,
-    ignore_comments~,
+  let new_view = new_layout.body_view(
+    new_collection.ignored_tests,
+    ignore_comments,
   )
   if ignore_comments || ignore_tests {
     let document = lexical_view_document(

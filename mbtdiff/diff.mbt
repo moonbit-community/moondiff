@@ -14,7 +14,10 @@
 ///
 /// Path handling and test filtering:
 /// - `old_name` and `new_name` (defaulting to `"old"` and `"new"`) are used for
-///   test-file detection and parser diagnostics.
+///   script detection, test-file detection and parser diagnostics.
+/// - Each `.mbtx` source can start with frontmatter. Both modes compare this
+///   section by line, including delimiters, comments and blank lines. Mode
+///   selection and in-file filters apply only to the body.
 /// - With `ignore_tests=true`, if either path ends in `_test.mbt` or
 ///   `_wbtest.mbt` (case-sensitive), the pair is skipped before parsing
 ///   (including additions, deletions, and renames): identical sources still

@@ -124,4 +124,16 @@ fn main {
   ast_diff_ignore_test_file(
     root, "test_file_deleted", "cli_test/source/helper_wbtest.mbt", "/dev/null",
   )
+  let old_script = "cli_test/source/script.old.mbtx"
+  let new_script = "cli_test/source/script.new.mbtx"
+  let plain = "cli_test/source/script.mbt"
+  run_snapshot(
+    root,
+    "mbtx_changes",
+    ["--ignore-comments"],
+    old_script,
+    new_script,
+  )
+  run_snapshot(root, "mbtx_insert", [], plain, old_script)
+  run_snapshot(root, "mbtx_delete", [], new_script, plain)
 }
