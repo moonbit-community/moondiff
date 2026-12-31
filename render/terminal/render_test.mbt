@@ -1,6 +1,6 @@
 ///|
 test "RenderOptions retains only display controls" {
-  let options = @terminal.RenderOptions::new(
+  let options = @terminal.RenderOptions(
     use_color=true,
     old_max_line=10,
     new_max_line=100,
@@ -64,7 +64,7 @@ test "render_document highlights changes and keeps ignored text neutral" {
     "old.mbt",
     "new.mbt",
     document,
-    options=@terminal.RenderOptions::new(use_color=false),
+    options=@terminal.RenderOptions(use_color=false),
   )
   assert_eq(
     plain,
@@ -86,7 +86,7 @@ test "render_document highlights changes and keeps ignored text neutral" {
     "old.mbt",
     "new.mbt",
     document,
-    options=@terminal.RenderOptions::new(use_color=true),
+    options=@terminal.RenderOptions(use_color=true),
   )
   assert_true(colored.contains("\u{1b}[31m\u{1b}[1m1\u{1b}[22m\u{1b}[39m"))
   assert_true(colored.contains("\u{1b}[32m\u{1b}[1m2\u{1b}[22m\u{1b}[39m"))
@@ -113,7 +113,7 @@ test "render_document honors 9 to 10 and 99 to 100 width hints" {
     "old.txt",
     "new.txt",
     document,
-    options=@terminal.RenderOptions::new(old_max_line=10, new_max_line=100),
+    options=@terminal.RenderOptions(old_max_line=10, new_max_line=100),
   )
   assert_true(rendered.contains("\n 9   9 same\n"), msg=rendered)
 }

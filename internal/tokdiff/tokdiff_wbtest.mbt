@@ -247,7 +247,7 @@ test "word fallback budget is shared across semantic hunks" {
     0,
     false,
     false,
-    @worddiff.RefinementBudget::new(
+    @worddiff.RefinementBudget(
       line_character_limit=4_000,
       character_limit=13_000,
       token_limit=2_402,
@@ -259,7 +259,7 @@ test "word fallback budget is shared across semantic hunks" {
     0,
     false,
     false,
-    @worddiff.RefinementBudget::new(
+    @worddiff.RefinementBudget(
       line_character_limit=4_000,
       character_limit=13_000,
       token_limit=4_804,
@@ -324,7 +324,7 @@ test "traceback fallback becomes plain when its shared token budget is empty" {
     0,
     false,
     false,
-    @worddiff.RefinementBudget::new(
+    @worddiff.RefinementBudget(
       line_character_limit=600,
       character_limit=1_100,
       token_limit=0,
@@ -336,7 +336,7 @@ test "traceback fallback becomes plain when its shared token budget is empty" {
     0,
     false,
     false,
-    @worddiff.RefinementBudget::new(
+    @worddiff.RefinementBudget(
       line_character_limit=600,
       character_limit=1_030,
       token_limit=1_026,

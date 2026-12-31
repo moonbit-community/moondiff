@@ -9,7 +9,7 @@ fn assert_delta(lhs : Double, rhs : Double, loc~ : SourceLoc) -> Unit raise {
 
 ///|UUID(7e59d399-02da-4033-9686-5eca1a0043de)
 test {
-  let budget = @computation.ScopeBudget::new(@computation.default_scope_limit())
+  let budget = @computation.ScopeBudget(@computation.default_scope_limit())
   assert_delta(
     normalized_levenshtein(lhs="kitten", rhs="sitting", budget),
     0.57142,
@@ -22,7 +22,7 @@ test {
 
 ///|
 test "Levenshtein counts Unicode characters and charges the original matrix" {
-  let budget = @computation.ScopeBudget::new(6U)
+  let budget = @computation.ScopeBudget(6U)
   assert_delta(normalized_levenshtein(lhs="😀a", rhs="a", budget), 0.5)
   try budget.charge(1U, SyntaxMatching) catch {
     ScopeLimitExceeded(stage=SyntaxMatching, limit=6U) => ()

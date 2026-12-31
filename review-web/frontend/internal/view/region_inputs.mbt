@@ -46,7 +46,7 @@ fn file_input(
     review: if model.route
       .map(reference => reference.target is (Range(_, _) | PullRange(_, _, _)))
       .unwrap_or(false) {
-      @comments.Session::new().read_view(path=file.file.filename)
+      @comments.Session().read_view(path=file.file.filename)
     } else {
       model.review.read_view(path=file.file.filename)
     },
@@ -256,7 +256,6 @@ struct RegionProjection {
 }
 
 ///|
-#alias(new, pending_deprecated="Use `RegionProjection(...)` instead")
 pub fn RegionProjection::RegionProjection() -> RegionProjection {
   { tree: None, overall: None, }
 }

@@ -57,7 +57,7 @@ test "only nonempty change blocks mark their first actual source row in either l
               0,
               { hunks, },
               mode,
-              @comments.Session::new().read_view(),
+              @comments.Session().read_view(),
               emit,
               show_hunk_headers~,
             )
@@ -109,7 +109,7 @@ test "section headings leave navigation in the change title bar" {
           None,
           None,
           Split,
-          @comments.Session::new().read_view(),
+          @comments.Session().read_view(),
           emit,
           false,
           expanded~,

@@ -20,7 +20,6 @@ pub(all) struct SignInDialog {
 }
 
 ///|
-#alias(new, pending_deprecated="Use `SignInDialog(...)` instead")
 pub fn SignInDialog::SignInDialog() -> SignInDialog {
   { revision: 0, entry: None, }
 }

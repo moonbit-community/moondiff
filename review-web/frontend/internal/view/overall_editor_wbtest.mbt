@@ -11,7 +11,7 @@ fn overall_editor_test_html(session : @comments.Session) -> String {
           login=Some("author"),
           install_url=None,
         ),
-        sign_in_dialog: @application.SignInDialog::new(),
+        sign_in_dialog: @application.SignInDialog(),
         markdown: None,
       },
       Emit(_ => @rabbita.none),

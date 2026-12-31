@@ -20,7 +20,6 @@ pub struct ScopeBudget {
   limit : UInt32
   remaining : @ref.Ref[UInt32]
 }
-#alias(new, pending_deprecated)
 pub fn ScopeBudget::ScopeBudget(UInt32) -> Self
 pub fn ScopeBudget::charge(Self, UInt32, Stage) -> Unit raise ScopeLimitExceeded
 pub fn ScopeBudget::charge_matrix(Self, Int32, Int32, Stage) -> Unit raise ScopeLimitExceeded

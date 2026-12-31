@@ -82,7 +82,7 @@ test "comments and PR descriptions mount safe Markdown inside block containers" 
         source,
         "https://github.com/owner/repo/pull/1#discussion_r1",
         ReviewComment(1L),
-        @comments.Session::new().read_view(),
+        @comments.Session().read_view(),
         Emit(_ => @rabbita.none),
       ),
     ])

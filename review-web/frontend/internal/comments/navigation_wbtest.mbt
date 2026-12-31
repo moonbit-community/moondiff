@@ -13,7 +13,7 @@ test "navigation restores body and original snapshot with a new generation and p
     ).0
   let saved = edited.export_navigation()
   let context = { ..original.context, generation: 12, }
-  let fresh = update(Session::new(enabled=true), ContextChanged(context)).0
+  let fresh = update(Session(enabled=true), ContextChanged(context)).0
   let restored = update(
       fresh,
       RestoreNavigation(saved, ["other.mbt", "src/test.mbt"]),
@@ -37,7 +37,7 @@ test "published review receipts restore without an editor or a second submission
   assert_false(published.blocks_navigation())
   let saved = published.export_navigation()
   let fresh = update(
-      Session::new(enabled=true),
+      Session(enabled=true),
       ContextChanged({ ..published.context, generation: 18, }),
     ).0
   let restored = update(fresh, RestoreNavigation(saved, ["src/main.mbt"])).0

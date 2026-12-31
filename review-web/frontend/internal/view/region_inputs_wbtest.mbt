@@ -24,7 +24,7 @@ fn region_model() -> Model {
     files,
   }
   let session = @comments.update(
-      @comments.Session::new(),
+      @comments.Session(),
       ContextChanged({
         generation: 1,
         route: Some(reference),
@@ -35,8 +35,8 @@ fn region_model() -> Model {
   let review = @comments.update(session, Identity(true, Some("me"))).0
   {
     input: "",
-    navigation: @application.NavigationState::new(),
-    access: @application.SnapshotAccess::new(),
+    navigation: @application.NavigationState(),
+    access: @application.SnapshotAccess(),
     page_visible: true,
     pull_sources: None,
     source_pause: None,
@@ -53,7 +53,7 @@ fn region_model() -> Model {
     reading_recovery: None,
     reading_recovery_serial: 0,
     reading_recovery_blocked: false,
-    sign_in_dialog: @application.SignInDialog::new(),
+    sign_in_dialog: @application.SignInDialog(),
     restore_pending: false,
     recovering_session: false,
     last_authenticated_user_id: None,
@@ -120,7 +120,7 @@ test "every non-home phase projects exactly one fixed Status region including va
         Unavailable("Validation unavailable"),
       ] {
       let next = { ..model, phase, access: { ..model.access, freshness, }, }
-      let inputs = RegionProjection::new().inputs(next)
+      let inputs = RegionProjection().inputs(next)
       assert_eq(inputs.filter(pair => pair.0 is Status).length(), 1)
       assert_true(inputs[0].0 is Toolbar)
       assert_true(inputs[1].0 is Status)
@@ -148,13 +148,13 @@ test "shown discussions own authentication errors while large selectors retain t
       identity_checking: false,
     },
   }
-  let inputs = RegionProjection::new().inputs(model)
+  let inputs = RegionProjection().inputs(model)
   assert_true(inputs[1].1 is Status(Empty))
   guard model.phase is Showing({ pull_snapshot: Some(pull), .. }) else {
     fail("pull")
   }
   let selector = { ..model, phase: ShowingPullSelector(pull), }
-  let selector_inputs = RegionProjection::new().inputs(selector)
+  let selector_inputs = RegionProjection().inputs(selector)
   assert_true(
     selector_inputs[1].1 is Status(Failed("Session expired", AuthFailed(_))),
   )
@@ -187,7 +187,7 @@ test "session check selects workspace for every valid share route" {
     let shell = shell_input(model)
     assert_false(shell.home)
     assert_false(shell.landing)
-    let regions = RegionProjection::new().inputs(model)
+    let regions = RegionProjection().inputs(model)
     assert_eq(regions.length(), 2)
     guard regions[0].1 is Toolbar(toolbar) else {
       fail("expected a workspace toolbar")
@@ -203,8 +203,8 @@ test "root session check and invalid routes keep their existing layouts" {
   let root = {
     ..region_model(),
     input: "",
-    navigation: @application.NavigationState::new(),
-    access: @application.SnapshotAccess::new(),
+    navigation: @application.NavigationState(),
+    access: @application.SnapshotAccess(),
     page_visible: true,
     pull_sources: None,
     source_pause: None,
@@ -216,7 +216,7 @@ test "root session check and invalid routes keep their existing layouts" {
   let root_shell = shell_input(root)
   assert_true(root_shell.home)
   assert_true(root_shell.landing)
-  let root_regions = RegionProjection::new().inputs(root)
+  let root_regions = RegionProjection().inputs(root)
   assert_eq(root_regions.length(), 1)
   assert_true(root_regions[0].1 is Home(AuthChecking, _))
 
@@ -225,7 +225,7 @@ test "root session check and invalid routes keep their existing layouts" {
   let invalid_shell = shell_input(invalid)
   assert_false(invalid_shell.home)
   assert_true(invalid_shell.landing)
-  let invalid_regions = RegionProjection::new().inputs(invalid)
+  let invalid_regions = RegionProjection().inputs(invalid)
   assert_eq(invalid_regions.length(), 2)
   guard invalid_regions[0].1 is Toolbar(toolbar) else {
     fail("expected the link input")
@@ -278,7 +278,7 @@ test "file inputs ignore another file, tree controls and draft text outside thei
 ///|
 test "overview collapse invalidates only Discussion and survives display changes" {
   let model = region_model()
-  let projection = RegionProjection::new()
+  let projection = RegionProjection()
   let before = projection.inputs(model)
   let emit : @rabbita.Emit[Msg] = Emit(_ => @rabbita.none)
   let collapsed = @application.update(
@@ -305,7 +305,7 @@ test "overview collapse invalidates only Discussion and survives display changes
 ///|
 test "sign-in dialog changes invalidate only Discussion" {
   let model = pull_region_model()
-  let projection = RegionProjection::new()
+  let projection = RegionProjection()
   let before = projection.inputs(model)
   let emit : @rabbita.Emit[Msg] = Emit(_ => @rabbita.none)
   let opened = @application.update(
@@ -324,7 +324,7 @@ test "sign-in dialog changes invalidate only Discussion" {
 ///|
 test "merge action changes invalidate navigation and the independent merge region" {
   assert_false(
-    RegionProjection::new()
+    RegionProjection()
     .inputs(region_model())
     .any(entry => entry.0 is PullMergeStatus),
   )
@@ -332,7 +332,7 @@ test "merge action changes invalidate navigation and the independent merge regio
     ..pull_region_model(),
     auth: SignedIn(login=Some("alice"), user_id=Some("1"), install_url=None),
   }
-  let projection = RegionProjection::new()
+  let projection = RegionProjection()
   let before = projection.inputs(model)
   let status : @protocol.ApiPullMergeStatus = {
     base_sha: "1111111111111111111111111111111111111111",
@@ -391,7 +391,7 @@ test "merge action changes invalidate navigation and the independent merge regio
 test "draft edits reuse canonical patch, review rows and visible projection; layout only reprojects" {
   let emit : @rabbita.Emit[Msg] = Emit(_ => @rabbita.none)
   let initial = region_model()
-  let cache = FileDerivation::new()
+  let cache = FileDerivation()
   ignore(region_view(File(test_file_input(initial, 0)), emit, cache))
   let patch = cache.patch
   let projection = cache.projection

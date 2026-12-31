@@ -8,7 +8,7 @@ fn pos(line : Int32) -> Array[@span.SingleLineSpan] {
 
 ///|
 fn test_budget() -> @computation.ScopeBudget {
-  @computation.ScopeBudget::new(@computation.default_scope_limit())
+  @computation.ScopeBudget(@computation.default_scope_limit())
 }
 
 ///|
@@ -24,7 +24,7 @@ test "identical atoms" {
   let lhs = Syntax::atom(content="foo", position=pos(0), kind=Normal)
   let rhs = Syntax::atom(content="foo", position=pos(0), kind=Normal)
   @syntax.init_all_info([lhs], [rhs])
-  let start = @astdiff.Vertex::new(lhs=Some(lhs), rhs=Some(rhs))
+  let start = @astdiff.Vertex(lhs=Some(lhs), rhs=Some(rhs))
   let route = expect_within_limit(
     @astdiff.shortest_path_with_budget(start, 0, 3000000, test_budget()),
   )
@@ -55,7 +55,7 @@ test "extra atom lhs" {
     ),
   ]
   @syntax.init_all_info(lhs, rhs)
-  let start = @astdiff.Vertex::new(lhs=lhs.get(0), rhs=rhs.get(0))
+  let start = @astdiff.Vertex(lhs=lhs.get(0), rhs=rhs.get(0))
   let route = expect_within_limit(
     @astdiff.shortest_path_with_budget(start, 0, 3000000, test_budget()),
   )
@@ -89,7 +89,7 @@ test "repeated atoms" {
     ),
   ]
   @syntax.init_all_info(lhs, rhs)
-  let start = @astdiff.Vertex::new(lhs=lhs.get(0), rhs=rhs.get(0))
+  let start = @astdiff.Vertex(lhs=lhs.get(0), rhs=rhs.get(0))
   let route = expect_within_limit(
     @astdiff.shortest_path_with_budget(start, 0, 3000000, test_budget()),
   )
@@ -139,7 +139,7 @@ test "atom after empty list" {
     ),
   ]
   @syntax.init_all_info(lhs, rhs)
-  let start = @astdiff.Vertex::new(lhs=lhs.get(0), rhs=rhs.get(0))
+  let start = @astdiff.Vertex(lhs=lhs.get(0), rhs=rhs.get(0))
   let route = expect_within_limit(
     @astdiff.shortest_path_with_budget(start, 0, 3000000, test_budget()),
   )
@@ -164,7 +164,7 @@ test "replace similar comment" {
     Syntax::atom(content="the quick brown cat", position=pos(1), kind=Comment),
   ]
   @syntax.init_all_info(lhs, rhs)
-  let start = @astdiff.Vertex::new(lhs=lhs.get(0), rhs=rhs.get(0))
+  let start = @astdiff.Vertex(lhs=lhs.get(0), rhs=rhs.get(0))
   let route = expect_within_limit(
     @astdiff.shortest_path_with_budget(start, 0, 3000000, test_budget()),
   )
@@ -179,7 +179,7 @@ test "replace very different comment" {
   ]
   let rhs = [Syntax::atom(content="foo bar", position=pos(1), kind=Comment)]
   @syntax.init_all_info(lhs, rhs)
-  let start = @astdiff.Vertex::new(lhs=lhs.get(0), rhs=rhs.get(0))
+  let start = @astdiff.Vertex(lhs=lhs.get(0), rhs=rhs.get(0))
   let route = expect_within_limit(
     @astdiff.shortest_path_with_budget(start, 0, 3000000, test_budget()),
   )
@@ -197,7 +197,7 @@ test "replace comment prefer most similar" {
     Syntax::atom(content="the quick brown fox.", position=pos(1), kind=Comment),
   ]
   @syntax.init_all_info(lhs, rhs)
-  let start = @astdiff.Vertex::new(lhs=lhs.get(0), rhs=rhs.get(0))
+  let start = @astdiff.Vertex(lhs=lhs.get(0), rhs=rhs.get(0))
   let route = expect_within_limit(
     @astdiff.shortest_path_with_budget(start, 0, 3000000, test_budget()),
   )

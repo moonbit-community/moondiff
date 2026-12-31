@@ -239,7 +239,6 @@ fn Vertex::is_end(self : Vertex) -> Bool {
 }
 
 ///|UUID(66a58d63-0909-4ffb-ac33-5c1bc5933f8e)
-#alias(new, pending_deprecated="Use `Vertex(...)` instead")
 pub fn Vertex::Vertex(lhs~ : Syntax?, rhs~ : Syntax?) -> Vertex {
   {
     lhs_syntax: lhs,

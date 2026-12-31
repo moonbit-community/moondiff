@@ -32,7 +32,7 @@ test "line diff shares refinement tokens across rows in one replacement" {
     old,
     new,
     0,
-    @worddiff.RefinementBudget::new(
+    @worddiff.RefinementBudget(
       line_character_limit=100,
       character_limit=100,
       token_limit=10,
@@ -58,7 +58,7 @@ test "line diff shares refinement tokens across hunks without changing output" {
     old,
     new,
     0,
-    @worddiff.RefinementBudget::new(
+    @worddiff.RefinementBudget(
       line_character_limit=100,
       character_limit=100,
       token_limit=10,
@@ -68,7 +68,7 @@ test "line diff shares refinement tokens across hunks without changing output" {
     old,
     new,
     0,
-    @worddiff.RefinementBudget::new(
+    @worddiff.RefinementBudget(
       line_character_limit=100,
       character_limit=100,
       token_limit=20,
@@ -119,7 +119,7 @@ test "rejected character precharge leaves room for a later line" {
     old,
     new,
     0,
-    @worddiff.RefinementBudget::new(
+    @worddiff.RefinementBudget(
       line_character_limit=100,
       character_limit=10,
       token_limit=6,

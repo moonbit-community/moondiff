@@ -78,7 +78,7 @@ fn unit_source_for_test(source : String, unit : ImplUnit) -> String {
 
 ///|
 fn alignment_test_budget() -> @computation.ScopeBudget {
-  @computation.ScopeBudget::new(@computation.default_scope_limit())
+  @computation.ScopeBudget(@computation.default_scope_limit())
 }
 
 ///|
@@ -658,7 +658,7 @@ test "body fingerprints are charged and cached once per alignment" {
   ).reinterpret_as_uint()
   assert_true(work > 0)
   let rejected_cache : Array[ImplFuzzyBody?] = Array::make(units.length(), None)
-  let insufficient = @computation.ScopeBudget::new(work - 1)
+  let insufficient = @computation.ScopeBudget(work - 1)
   try impl_fuzzy_body_at(units, 0, rejected_cache, insufficient) catch {
     ScopeLimitExceeded(stage~, limit~) => {
       assert_true(stage is TopLevelAlignment)
@@ -669,7 +669,7 @@ test "body fingerprints are charged and cached once per alignment" {
     _ => fail("expected construction to be rejected before caching")
   }
   let cache : Array[ImplFuzzyBody?] = Array::make(units.length(), None)
-  let budget = @computation.ScopeBudget::new(work)
+  let budget = @computation.ScopeBudget(work)
   guard impl_fuzzy_body_at(units, 0, cache, budget) is Some(first) &&
     impl_fuzzy_body_at(units, 0, cache, budget) is Some(second) else {
     fail("expected cached body fingerprints")
@@ -689,7 +689,7 @@ test "body fingerprints are charged and cached once per alignment" {
 test "semantic extraction filters missing helpers before body fingerprint work" {
   let old_source = long_free_declaration("target")
   let new_source = long_free_declaration("target", finish="finish_changed")
-  let budget = @computation.ScopeBudget::new(0)
+  let budget = @computation.ScopeBudget(0)
   let edits = align_impl_units_by_key_impl(
     parse_units(old_source),
     parse_units(new_source),
@@ -1289,7 +1289,7 @@ test "fuzzy alignment scores each candidate pair once" {
   let score_work = (old_name_size * new_name_size).reinterpret_as_uint()
   let state = AlignmentState::new(old_units, new_units, true)
   state.pair(0, 0)
-  let budget = @computation.ScopeBudget::new(score_work)
+  let budget = @computation.ScopeBudget(score_work)
   @debug.assert_eq(align_fuzzy_impl_units(state, budget), [(1, 1)])
   try budget.charge(1U, TopLevelAlignment) catch {
     ScopeLimitExceeded(stage~, limit~) => {

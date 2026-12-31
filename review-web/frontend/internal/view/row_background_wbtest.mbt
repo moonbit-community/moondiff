@@ -41,7 +41,7 @@ test "neutral cells and gutters require completed comparisons in either layout" 
         0,
         document,
         mode,
-        @comments.Session::new().read_view(),
+        @comments.Session().read_view(),
         emit,
       )
     })

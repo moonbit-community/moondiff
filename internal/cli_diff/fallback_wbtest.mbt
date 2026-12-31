@@ -99,7 +99,7 @@ test "top-level renderer keeps fallback-only fragments visible" {
     "old.mbt",
     "new.mbt",
     top,
-    Options::new(),
+    Options(),
     12,
     22,
   )
@@ -133,15 +133,7 @@ test "section renderer appends declaration context to every hunk" {
     diff=fragment,
   )
   assert_eq(
-    render_section_fragment(
-      "old.mbt",
-      "new.mbt",
-      0,
-      section,
-      Options::new(),
-      20,
-      30,
-    ),
+    render_section_fragment("old.mbt", "new.mbt", 0, section, Options(), 20, 30),
     (
       #|[section #1 matched] old lines 11-20; new lines 21-30 · fn target() {
       #|--- old.mbt: lines 11-20

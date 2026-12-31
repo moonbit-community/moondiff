@@ -21,7 +21,7 @@ test "tokenization accepts 4096 runs and rejects 4097" {
 
 ///|
 test "budget accounting follows refinement rejection order" {
-  let character_rejected = RefinementBudget::new(
+  let character_rejected = RefinementBudget(
     line_character_limit=10,
     character_limit=5,
     token_limit=7,
@@ -30,7 +30,7 @@ test "budget accounting follows refinement rejection order" {
   assert_eq(character_rejected.remaining_characters.val, 5U)
   assert_eq(character_rejected.remaining_tokens.val, 7U)
 
-  let line_rejected = RefinementBudget::new(
+  let line_rejected = RefinementBudget(
     line_character_limit=3,
     character_limit=10,
     token_limit=7,
@@ -39,7 +39,7 @@ test "budget accounting follows refinement rejection order" {
   assert_eq(line_rejected.remaining_characters.val, 5U)
   assert_eq(line_rejected.remaining_tokens.val, 7U)
 
-  let token_count_rejected = RefinementBudget::new(
+  let token_count_rejected = RefinementBudget(
     line_character_limit=10,
     character_limit=20,
     token_limit=5,
@@ -55,7 +55,7 @@ test "budget accounting follows refinement rejection order" {
 ///|
 test "per-side token rejection leaves the shared token budget untouched" {
   let over_limit = "x ".repeat(2_048) + "x"
-  let budget = RefinementBudget::new(character_limit=5_000, token_limit=2)
+  let budget = RefinementBudget(character_limit=5_000, token_limit=2)
   assert_true(refine_line(over_limit, "x", budget~) is None)
   assert_eq(budget.remaining_characters.val, 902U)
   assert_eq(budget.remaining_tokens.val, 2U)

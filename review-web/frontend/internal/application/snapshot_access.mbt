@@ -24,7 +24,6 @@ pub(all) struct PreparedSnapshot {
 }
 
 ///|
-#alias(new, pending_deprecated="Use `SnapshotAccess(...)` instead")
 pub fn SnapshotAccess::SnapshotAccess() -> SnapshotAccess {
   {
     freshness: Confirmed,

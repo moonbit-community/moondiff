@@ -54,7 +54,7 @@ fn update_review(model : Model, msg : Event) -> (Model, Effects) {
     RecoverInterrupted =>
       (with_review(model, recover_interrupted(model.review)), [])
     Reset(enabled, preserve_draft) => {
-      let initial = Session::new(enabled~)
+      let initial = Session(enabled~)
       let review = {
         ..initial,
         context: model.review.context,

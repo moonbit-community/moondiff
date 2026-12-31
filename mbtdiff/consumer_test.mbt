@@ -241,7 +241,7 @@ test "renderers consume an explicit fragment HunkDocument" {
   assert_true(patch_hunks[0].contains("-fn f() { 1 }"), msg=patch_hunks[0])
   assert_true(patch_hunks[0].contains("+fn f() { 2 }"), msg=patch_hunks[0])
 
-  let options = @terminal.RenderOptions::new(
+  let options = @terminal.RenderOptions(
     use_color=false,
     old_max_line=10,
     new_max_line=10,

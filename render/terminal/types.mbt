@@ -24,5 +24,5 @@ pub fn RenderOptions::RenderOptions(
 
 ///|
 pub impl Default for RenderOptions with fn default() {
-  RenderOptions::new()
+  RenderOptions()
 }

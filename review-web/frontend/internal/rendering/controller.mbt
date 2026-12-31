@@ -98,7 +98,7 @@ pub fn start(id : String) -> Unit {
       },
     )
     let emit = coordinator.forward(raw)
-    let projection = @view.RegionProjection::new()
+    let projection = @view.RegionProjection()
     let inputs = model.map(snapshot => {
       @vector.Vector::from_array(
         projection
